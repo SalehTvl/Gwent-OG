@@ -387,10 +387,13 @@ export const GwentCard: React.FC<GwentCardProps> = ({
             fontSize: dims.font,
             fontWeight: 700,
             lineHeight: 1.15,
+            width: '100%',
+            overflowWrap: 'anywhere',
             display: '-webkit-box',
-            WebkitLineClamp: size === 'inspect' ? 2 : 2,
+            WebkitLineClamp: 2,
             WebkitBoxOrient: 'vertical',
             overflow: 'hidden',
+            textOverflow: 'ellipsis',
           }}
         >
           {card.name}

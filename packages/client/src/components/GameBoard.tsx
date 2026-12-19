@@ -398,7 +398,7 @@ export const GameBoard: React.FC = () => {
         height: '100%',
         width: '100%',
         display: 'grid',
-        gridTemplateColumns: '235px 1fr 220px',
+        gridTemplateColumns: 'minmax(195px, 230px) minmax(0, 1fr) minmax(185px, 215px)',
         gap: 10,
         padding: 10,
         overflow: 'hidden',
@@ -626,7 +626,7 @@ export const GameBoard: React.FC = () => {
       </div>
 
       {/* ===================== CENTER: 6 COMBAT ROWS + HAND TRAY ===================== */}
-      <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 6, minHeight: 0 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 6, minHeight: 0, minWidth: 0 }}>
         {/* Status Banner */}
         <div
           style={{
