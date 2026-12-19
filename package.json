@@ -1,0 +1,28 @@
+{
+  "name": "gwent-og",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Authentic recreation of The Witcher 3: Wild Hunt Gwent mini-game with real-time online multiplayer and secure self-hosting.",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @gwent/server --filter @gwent/client dev",
+    "dev:server": "pnpm --filter @gwent/server dev",
+    "dev:client": "pnpm --filter @gwent/client dev",
+    "build": "pnpm --filter @gwent/shared build && pnpm --filter @gwent/client build && pnpm --filter @gwent/server build",
+    "start": "node packages/server/dist/index.js",
+    "serve": "pnpm build && pnpm start",
+    "expose": "bash scripts/expose.sh",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@vitest/coverage-v8": "^3.0.5",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
