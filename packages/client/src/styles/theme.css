@@ -1,0 +1,224 @@
+:root {
+  --wood-dark: #160f0a;
+  --wood-mid: #281b12;
+  --wood-board: #332215;
+  --wood-row: #21160e;
+  --gold-bright: #e6c26e;
+  --gold-mid: #c59b43;
+  --gold-dim: #7d5f24;
+  --parchment: #e7dcc3;
+  --parchment-dark: #cbb78f;
+  --ink: #1e160f;
+  --crimson: #b82525;
+  --crimson-glow: #ef4444;
+  --buff-green: #4ade80;
+  --debuff-red: #f87171;
+  --text-light: #f3e8d2;
+  --text-muted: #b5a385;
+  --border-brass: rgba(212, 175, 55, 0.35);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  background: radial-gradient(ellipse at center, #261a11 0%, #120b07 75%, #090604 100%);
+  color: var(--text-light);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+
+.font-display {
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+.font-lore {
+  font-family: 'Crimson Pro', Georgia, serif;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(12, 8, 5, 0.6);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(197, 155, 67, 0.35);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(197, 155, 67, 0.65);
+}
+
+/* Buttons */
+.btn-gwent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 4px;
+  font-family: 'Cinzel', serif;
+  font-weight: 700;
+  font-size: 0.88rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  border: 1px solid var(--gold-mid);
+  background: linear-gradient(180deg, #3c2919 0%, #24170d 100%);
+  color: var(--gold-bright);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 224, 140, 0.18);
+}
+
+.btn-gwent:hover:not(:disabled) {
+  background: linear-gradient(180deg, #4e3621 0%, #2f1e11 100%);
+  border-color: var(--gold-bright);
+  box-shadow: 0 4px 16px rgba(230, 194, 110, 0.25), inset 0 1px 0 rgba(255, 234, 170, 0.35);
+  transform: translateY(-1px);
+}
+
+.btn-gwent:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-gwent:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-gwent-primary {
+  background: linear-gradient(180deg, #b88b32 0%, #7d5918 100%);
+  color: #160e06;
+  border-color: #f3d78a;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.btn-gwent-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #cfa03e 0%, #946a1d 100%);
+  color: #120a04;
+}
+
+.btn-gwent-danger {
+  background: linear-gradient(180deg, #6e1a1a 0%, #440e0e 100%);
+  border-color: #b83232;
+  color: #fecaca;
+}
+
+.btn-gwent-danger:hover:not(:disabled) {
+  background: linear-gradient(180deg, #882121 0%, #581212 100%);
+  border-color: #ef4444;
+}
+
+.panel-wood {
+  background: linear-gradient(165deg, rgba(44, 30, 19, 0.94) 0%, rgba(22, 14, 9, 0.96) 100%);
+  border: 1px solid var(--border-brass);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(230, 194, 110, 0.12);
+  border-radius: 6px;
+}
+
+.input-gwent {
+  background: rgba(12, 8, 5, 0.8);
+  border: 1px solid rgba(197, 155, 67, 0.4);
+  color: var(--text-light);
+  padding: 9px 12px;
+  border-radius: 4px;
+  font-size: 0.9rem;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.input-gwent:focus {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 2px rgba(230, 194, 110, 0.18);
+}
+
+/* Weather visual animations */
+@keyframes frostPulse {
+  0%, 100% { opacity: 0.42; }
+  50% { opacity: 0.72; }
+}
+
+@keyframes fogDrift {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+@keyframes rainFall {
+  0% { background-position: 0 0; }
+  100% { background-position: -30px 60px; }
+}
+
+.weather-overlay-frost {
+  background: radial-gradient(circle at 20% 50%, rgba(147, 197, 253, 0.32), transparent 60%),
+    linear-gradient(90deg, rgba(96, 165, 250, 0.28), rgba(219, 234, 254, 0.22), rgba(96, 165, 250, 0.28));
+  box-shadow: inset 0 0 18px rgba(147, 197, 253, 0.55);
+  animation: frostPulse 2.8s ease-in-out infinite;
+}
+
+.weather-overlay-fog {
+  background: linear-gradient(
+    90deg,
+    rgba(203, 213, 225, 0.12) 0%,
+    rgba(226, 232, 240, 0.34) 30%,
+    rgba(148, 163, 184, 0.18) 60%,
+    rgba(226, 232, 240, 0.32) 100%
+  );
+  background-size: 200% 100%;
+  animation: fogDrift 7s linear infinite;
+}
+
+.weather-overlay-rain {
+  background-image: repeating-linear-gradient(
+    -68deg,
+    transparent 0px,
+    transparent 10px,
+    rgba(125, 211, 252, 0.22) 10px,
+    rgba(125, 211, 252, 0.22) 12px
+  );
+  background-color: rgba(30, 58, 138, 0.22);
+  animation: rainFall 0.8s linear infinite;
+}
+
+/* Ruby round gem */
+.gem-ruby {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #8c6a2a;
+  transition: all 0.4s ease;
+}
+
+.gem-ruby.active {
+  background: radial-gradient(circle at 35% 30%, #ff8a8a, #d91c1c 55%, #690808 100%);
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.85), inset 0 1px 2px rgba(255, 255, 255, 0.5);
+}
+
+.gem-ruby.lost {
+  background: radial-gradient(circle at 35% 30%, #4b423c, #241e1a 70%);
+  opacity: 0.45;
+  box-shadow: none;
+}
+
+/* Board wood tabletop */
+.gwent-tabletop {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 214, 150, 0.015) 0px,
+      rgba(255, 214, 150, 0.015) 2px,
+      transparent 2px,
+      transparent 16px
+    ),
+    radial-gradient(ellipse at 50% 45%, #3d2818 0%, #24160c 60%, #140c06 100%);
+}
