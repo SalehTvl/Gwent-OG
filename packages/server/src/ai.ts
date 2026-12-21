@@ -1,7 +1,6 @@
 import {
   getCardDef,
   getPlayerScores,
-  getRowScore,
   getUnitEffectiveStrength,
   LEADERS,
 } from '@gwent/shared';
@@ -185,13 +184,17 @@ export function chooseAiAction(state: GameState, aiId: string): PlayerAction {
     }
   }
 
-  // Priority 5: Commander's Horn on a row with >= 10 non-hero strength
+  // Priority 5: Commander's Horn on a row with >= 10 non-hero strength (skip if Horn or Horn-unit already present)
   const hornCard = ai.hand.find((c) => getCardDef(c.definitionId).id === 'special_horn');
   if (hornCard) {
     let bestRow: CombatRow | null = null;
     let bestGain = 9;
     for (const r of ALL_ROWS) {
       if (ai.board[r].hornActive) continue;
+      const hasHornUnit = ai.board[r].units.some(
+        (u) => getCardDef(u.definitionId).ability === 'commanders_horn',
+      );
+      if (hasHornUnit) continue;
       let nonHeroSum = 0;
       for (const u of ai.board[r].units) {
         const d = getCardDef(u.definitionId);
@@ -224,8 +227,20 @@ export function chooseAiAction(state: GameState, aiId: string): PlayerAction {
       if ((r === 'melee' && state.weather.frost) || (r === 'ranged' && state.weather.fog) || (r === 'siege' && state.weather.rain)) {
         continue;
       }
-      oppLoss += getRowScore(state, oppId, r);
-      myLoss += getRowScore(state, aiId, r);
+      for (const u of opp.board[r].units) {
+        const d = getCardDef(u.definitionId);
+        if (d.type === 'unit' && !d.isHero) {
+          const eff = getUnitEffectiveStrength(state, oppId, r, u.instanceId);
+          if (eff > 1) oppLoss += eff - 1;
+        }
+      }
+      for (const u of ai.board[r].units) {
+        const d = getCardDef(u.definitionId);
+        if (d.type === 'unit' && !d.isHero) {
+          const eff = getUnitEffectiveStrength(state, aiId, r, u.instanceId);
+          if (eff > 1) myLoss += eff - 1;
+        }
+      }
     }
     if (oppLoss >= 12 && oppLoss > myLoss + 6) {
       return { type: 'PLAY_CARD', cardInstanceId: wc.instanceId };

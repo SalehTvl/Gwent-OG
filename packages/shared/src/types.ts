@@ -97,6 +97,8 @@ export interface FactionInfo {
 export interface CardInstance {
   instanceId: string;
   definitionId: string;
+  /** Tracks original owner for shared zones such as active weather cards */
+  ownerId?: string;
 }
 
 export interface RowState {

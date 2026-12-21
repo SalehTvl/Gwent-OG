@@ -316,6 +316,42 @@ function transformBerserkersOnRow(state: GameState, ownerId: string, rowName: Co
   }
 }
 
+function sendDestroyedUnitToGraveyard(
+  state: GameState,
+  ownerId: string,
+  unit: CardInstance,
+): void {
+  const owner = state.players[ownerId]!;
+  owner.graveyard.push(unit);
+  const uDef = getCardDef(unit.definitionId);
+  if (uDef.ability === 'avenger' && uDef.transformsInto) {
+    const tokenDef = getCardDef(uDef.transformsInto);
+    const targetRow = tokenDef.rows[0] ?? 'melee';
+    const token = createCardInstance(state, uDef.transformsInto);
+    owner.board[targetRow].units.push(token);
+    pushLog(
+      state,
+      `Avenger triggered: ${tokenDef.name} entered ${owner.name}'s ${targetRow} row!`,
+      ownerId,
+      'hero',
+    );
+  }
+}
+
+function clearActiveWeather(state: GameState, fallbackOwnerId?: string): void {
+  state.weather.frost = false;
+  state.weather.fog = false;
+  state.weather.rain = false;
+  for (const wc of state.weather.cards) {
+    const ownerId = wc.ownerId ?? fallbackOwnerId ?? state.playerOrder[0];
+    const owner = state.players[ownerId];
+    if (owner) {
+      owner.graveyard.push(wc);
+    }
+  }
+  state.weather.cards = [];
+}
+
 function scorchEnemyRow(
   state: GameState,
   actingPlayerId: string,
@@ -348,7 +384,7 @@ function scorchEnemyRow(
   });
 
   for (const dead of toDestroy) {
-    opp.graveyard.push(dead);
+    sendDestroyedUnitToGraveyard(state, oppId, dead);
   }
   return toDestroy.length;
 }
@@ -379,16 +415,20 @@ function scorchWholeBoard(state: GameState, excludeInstanceId?: string): number 
 
   for (const pid of state.playerOrder) {
     const p = state.players[pid]!;
+    const destroyedHere: CardInstance[] = [];
     for (const rowName of ALL_ROWS) {
       const kept: CardInstance[] = [];
       for (const u of p.board[rowName].units) {
         if (victims.has(u.instanceId)) {
-          p.graveyard.push(u);
+          destroyedHere.push(u);
         } else {
           kept.push(u);
         }
       }
       p.board[rowName].units = kept;
+    }
+    for (const dead of destroyedHere) {
+      sendDestroyedUnitToGraveyard(state, pid, dead);
     }
   }
 
@@ -400,19 +440,13 @@ function applyWeatherCard(state: GameState, card: CardInstance, playerId: string
   const player = state.players[playerId]!;
 
   if (def.weather === 'clear') {
-    state.weather.frost = false;
-    state.weather.fog = false;
-    state.weather.rain = false;
-    for (const wc of state.weather.cards) {
-      player.graveyard.push(wc);
-    }
-    state.weather.cards = [];
-    player.graveyard.push(card);
+    clearActiveWeather(state, playerId);
+    player.graveyard.push({ ...card, ownerId: playerId });
     pushLog(state, `${player.name} played Clear Weather — all weather effects cleared.`, playerId, 'clear');
     return;
   }
 
-  state.weather.cards.push(card);
+  state.weather.cards.push({ ...card, ownerId: playerId });
   if (def.weather === 'frost') {
     state.weather.frost = true;
     pushLog(state, `${player.name} summoned Biting Frost (Melee strength reduced).`, playerId, 'frost');
@@ -512,6 +546,9 @@ function placeUnitAndResolve(
       const sDef = getCardDef(s.definitionId);
       const sRow = sDef.rows[0] ?? rowName;
       player.board[sRow].units.push(s);
+      if (sDef.ability === 'berserker') {
+        transformBerserkersOnRow(state, playerId, sRow);
+      }
     }
 
     if (summoned.length > 0) {
@@ -754,11 +791,8 @@ function resolveRound(state: GameState, rng: RngFn): void {
     p.revealedOpponentCards = undefined;
   }
 
-  // Clear weather
-  state.weather.frost = false;
-  state.weather.fog = false;
-  state.weather.rain = false;
-  state.weather.cards = [];
+  // Clear weather and return each weather card to its owner's graveyard
+  clearActiveWeather(state);
 
   // Skellige perk: at start of Round 3, revive 2 random non-hero units from graveyard
   if (state.roundNumber === 3) {
@@ -819,6 +853,17 @@ export function applyAction(
   // Forfeit is always allowed
   if (action.type === 'FORFEIT') {
     const oppId = getOpponentId(state, playerId);
+    if (state.phase === 'playing') {
+      state.roundHistory.push({
+        roundNumber: state.roundNumber,
+        scores: {
+          [playerId]: getPlayerScores(state, playerId).total,
+          [oppId]: getPlayerScores(state, oppId).total,
+        },
+        winnerId: oppId,
+        reason: `${state.players[playerId]!.name} forfeited Round ${state.roundNumber}.`,
+      });
+    }
     state.players[playerId]!.gems = 0;
     state.phase = 'game_over';
     state.winnerId = oppId;
@@ -1095,12 +1140,13 @@ function resolvePendingChoice(
   const oppId = getOpponentId(state, playerId);
   const opp = state.players[oppId]!;
 
+  if (action.skip) {
+    state.pendingChoice = null;
+    advanceTurnOrRound(state, rng);
+    return;
+  }
+
   if (choice.type === 'medic_revive') {
-    if (action.skip) {
-      state.pendingChoice = null;
-      advanceTurnOrRound(state, rng);
-      return;
-    }
     const idx = player.graveyard.findIndex((c) => c.instanceId === action.cardInstanceId);
     if (idx === -1) {
       throw new Error('Selected card not found in your graveyard.');
@@ -1252,11 +1298,7 @@ function handleUseLeader(state: GameState, playerId: string, rng: RngFn): void {
       break;
 
     case 'foltest_lord_commander':
-      state.weather.frost = false;
-      state.weather.fog = false;
-      state.weather.rain = false;
-      for (const wc of state.weather.cards) player.graveyard.push(wc);
-      state.weather.cards = [];
+      clearActiveWeather(state, playerId);
       pushLog(state, `${player.name} activated Foltest: Lord Commander (Weather cleared)!`, playerId, 'clear');
       break;
 
@@ -1409,6 +1451,20 @@ export function getClientGameView(state: GameState, viewerId: string): ClientGam
       ? state.pendingChoice
       : null;
 
+  // Derive perspective-sensitive SFX so losers/inactive players hear the right audio
+  let viewerSfx = state.lastSfx;
+  if (viewerSfx === 'game_win' || viewerSfx === 'game_lose') {
+    if (state.winnerId === viewerId) viewerSfx = 'game_win';
+    else viewerSfx = 'game_lose';
+  } else if (viewerSfx === 'round_win' || viewerSfx === 'round_lose') {
+    const lastRound = state.roundHistory[state.roundHistory.length - 1];
+    if (lastRound) {
+      viewerSfx = lastRound.winnerId === viewerId ? 'round_win' : 'round_lose';
+    }
+  } else if (viewerSfx === 'turn_me' || viewerSfx === 'turn_op') {
+    viewerSfx = state.activePlayerId === viewerId ? 'turn_me' : 'turn_op';
+  }
+
   return {
     matchId: state.matchId,
     phase: state.phase,
@@ -1438,7 +1494,7 @@ export function getClientGameView(state: GameState, viewerId: string): ClientGam
     roundHistory: structuredClone(state.roundHistory),
     winnerId: state.winnerId,
     log: structuredClone(state.log),
-    lastSfx: state.lastSfx,
+    lastSfx: viewerSfx,
     scores: {
       me: getPlayerScores(state, viewerId),
       opponent: getPlayerScores(state, oppId),

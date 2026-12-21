@@ -119,6 +119,9 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('REMATCH_REQUEST'),
   }),
   z.object({
+    type: z.literal('LEAVE_MATCH'),
+  }),
+  z.object({
     type: z.literal('PING'),
   }),
 ]);

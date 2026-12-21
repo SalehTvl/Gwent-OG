@@ -519,12 +519,12 @@ describe('Round Transitions, Faction Perks & Leader Abilities', () => {
     expect(state.weather.fog).toBe(false);
     expect(state.weather.rain).toBe(false);
 
-    // 2. Crach an Craite shuffles graveyards back into decks
+    // 2. Crach an Craite shuffles graveyards back into decks (Skellige Storm + gy_sk1 = +2)
     state.players.p2!.graveyard.push({ instanceId: 'gy_sk1', definitionId: 'sk_donar' });
     const deckBefore = state.players.p2!.deck.length;
     state = applyAction(state, 'p2', { type: 'USE_LEADER' });
     expect(state.players.p2!.graveyard.length).toBe(0);
-    expect(state.players.p2!.deck.length).toBe(deckBefore + 1);
+    expect(state.players.p2!.deck.length).toBe(deckBefore + 2);
 
     // 3. Decoy without target opens pending choice and resolves cleanly
     const decoy = giveCard(state, 'p1', 'special_decoy');
@@ -570,6 +570,57 @@ describe('Round Transitions, Faction Perks & Leader Abilities', () => {
     s3.players.p1!.hand = [];
     s3 = applyAction(s3, 'p1', { type: 'PASS' });
     expect(s3.players.p1!.passed).toBe(true);
+  });
+
+  it('QA regressions: weather ownership, Scorch->Avenger, skip on any pending choice, perspective SFX', () => {
+    // P4-2: Clear Weather returns opponent's weather card to opponent's graveyard (not acting player's)
+    let state = createPlayingGame('northern_realms', 'nilfgaard');
+    const frost = giveCard(state, 'p1', 'weather_frost');
+    const clear = giveCard(state, 'p2', 'weather_clear');
+    state = applyAction(state, 'p1', { type: 'PLAY_CARD', cardInstanceId: frost });
+    state = applyAction(state, 'p2', { type: 'PLAY_CARD', cardInstanceId: clear });
+    expect(state.players.p1!.graveyard.some((c) => c.instanceId === frost)).toBe(true);
+    expect(state.players.p2!.graveyard.some((c) => c.instanceId === frost)).toBe(false);
+    expect(state.players.p2!.graveyard.some((c) => c.instanceId === clear)).toBe(true);
+
+    // P4-2: Round end returns active weather cards to their owner's graveyard
+    const fog = giveCard(state, 'p1', 'weather_fog');
+    state = applyAction(state, 'p1', { type: 'PLAY_CARD', cardInstanceId: fog });
+    state = applyAction(state, 'p2', { type: 'PASS' });
+    state = applyAction(state, 'p1', { type: 'PASS' });
+    expect(state.players.p1!.graveyard.some((c) => c.instanceId === fog)).toBe(true);
+
+    // P4-3: Scorch triggers Avenger (Cow buffed to 1 -> scorched -> spawns Chort!)
+    let s2 = createPlayingGame('northern_realms', 'nilfgaard');
+    const cow = giveCard(s2, 'p1', 'neutral_cow');
+    const morale = giveCard(s2, 'p1', 'neutral_olgierd'); // +1 morale on ranged -> Cow becomes 1? No, Olgierd is 6, so use Kaedweni Siege? Actually Cow with Horn is 0, with Morale is 1; put Cow + Horn? Even better: test Scorch on Cow when Cow is highest non-hero (e.g. Olgierd is 6, Cow is 1; instead give Cow 1 morale from Hero Kayran!).
+    void morale;
+    s2.players.p1!.board.ranged.units.push({ instanceId: 'hero_kayran', definitionId: 'mo_kayran' });
+    s2 = applyAction(s2, 'p1', { type: 'PLAY_CARD', cardInstanceId: cow });
+    const scorch = giveCard(s2, 'p2', 'special_scorch');
+    s2 = applyAction(s2, 'p2', { type: 'PLAY_CARD', cardInstanceId: scorch });
+    // Cow (eff strength 1 from Kayran morale) was the only non-hero unit -> scorched -> spawned Chort!
+    expect(s2.players.p1!.board.melee.units.some((u) => u.definitionId === 'token_chort')).toBe(true);
+
+    // P4-1: RESOLVE_CHOICE with skip:true works on non-medic choices (e.g. leader_emhyr_relentless)
+    let s3 = createPlayingGame(
+      'northern_realms',
+      'nilfgaard',
+      { leaderId: 'foltest_siege_master' },
+      { leaderId: 'emhyr_relentless' },
+    );
+    s3.players.p1!.graveyard.push({ instanceId: 'gy_1', definitionId: 'nr_ves' });
+    s3.activePlayerId = 'p2';
+    s3 = applyAction(s3, 'p2', { type: 'USE_LEADER' });
+    expect(s3.pendingChoice?.type).toBe('leader_emhyr_relentless');
+    s3 = applyAction(s3, 'p2', { type: 'RESOLVE_CHOICE', skip: true });
+    expect(s3.pendingChoice).toBeNull();
+
+    // P4-4: Perspective-sensitive SFX (winner gets game_win, loser gets game_lose)
+    s3 = applyAction(s3, 'p1', { type: 'FORFEIT' });
+    expect(getClientGameView(s3, 'p2').lastSfx).toBe('game_win');
+    expect(getClientGameView(s3, 'p1').lastSfx).toBe('game_lose');
+    expect(s3.roundHistory.length).toBe(1);
   });
 });
 

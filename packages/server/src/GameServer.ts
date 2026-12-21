@@ -323,6 +323,10 @@ export class GameServer {
       case 'REMATCH_REQUEST':
         this.handleRematchRequest(session);
         break;
+
+      case 'LEAVE_MATCH':
+        this.cleanupFinishedMatchForPlayer(session);
+        break;
     }
   }
 
@@ -337,7 +341,7 @@ export class GameServer {
         }
         if (existing.ws && existing.ws !== ws) {
           this.socketToSession.delete(existing.ws);
-          existing.ws.close(1000, 'Reconnected from another tab');
+          existing.ws.close(4001, 'Replaced by another tab');
         }
         existing.ws = ws;
         existing.connected = true;
@@ -355,10 +359,10 @@ export class GameServer {
           activeMatches: stats.activeMatches,
         });
 
-        // Restore active match or lobby if present
+        // Restore active match or lobby if present (never trap user in an already-finished match)
         if (existing.matchId) {
           const match = this.matches.get(existing.matchId);
-          if (match) {
+          if (match && match.state.phase !== 'game_over') {
             this.send(ws, {
               type: 'GAME_START',
               view: getClientGameView(match.state, existing.id),
@@ -368,6 +372,8 @@ export class GameServer {
             if (!match.isAiMatch) {
               this.sendToPlayer(oppId, { type: 'OPPONENT_CONNECTION', connected: true });
             }
+          } else {
+            this.cleanupFinishedMatchForPlayer(existing);
           }
         } else if (existing.lobbyCode) {
           this.broadcastLobby(existing.lobbyCode);
@@ -675,7 +681,14 @@ export class GameServer {
       if (slots.every((s) => s.ready)) {
         const s1 = this.sessions.get(slots[0]!.playerId);
         const s2 = this.sessions.get(slots[1]!.playerId);
-        if (s1 && s2) {
+        if (
+          s1 &&
+          s2 &&
+          s1.connected &&
+          s2.connected &&
+          validateDeck(slots[0]!.deck).valid &&
+          validateDeck(slots[1]!.deck).valid
+        ) {
           this.lobbies.delete(room.code);
           s1.lobbyCode = null;
           s2.lobbyCode = null;

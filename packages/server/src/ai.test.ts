@@ -135,4 +135,28 @@ describe('Gwent AI Heuristics', () => {
       targetRow: 'siege',
     });
   });
+
+  it('does NOT waste Weather on Hero-only rows or Horn on rows with Dandelion', () => {
+    const state = makePlayingState();
+    // Opponent has Geralt (15 Hero) on melee -> immune to Frost
+    state.players.human!.board.melee.units.push({ instanceId: 'h1', definitionId: 'neutral_geralt' });
+    // AI already has Dandelion + units on melee -> row is already doubled
+    state.players.ai!.board.melee.units.push(
+      { instanceId: 'd1', definitionId: 'neutral_dandelion' },
+      { instanceId: 'm1', definitionId: 'nr_ves' },
+      { instanceId: 'm2', definitionId: 'nr_siegfried' },
+    );
+    state.players.ai!.hand = [
+      { instanceId: 'wf1', definitionId: 'weather_frost' },
+      { instanceId: 'horn1', definitionId: 'special_horn' },
+      { instanceId: 'u1', definitionId: 'nr_yarpen' },
+    ];
+    const action = chooseAiAction(state, 'ai');
+    // Should play Yarpen instead of wasting Frost or Horn
+    expect(action).toEqual({
+      type: 'PLAY_CARD',
+      cardInstanceId: 'u1',
+      targetRow: 'melee',
+    });
+  });
 });
