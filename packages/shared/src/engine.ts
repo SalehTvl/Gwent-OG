@@ -645,7 +645,7 @@ function resolveRound(state: GameState, rng: RngFn): void {
   const s2 = getPlayerScores(state, p2Id).total;
 
   let winnerId: string | null = null;
-  let reason = '';
+  let reason: string;
 
   if (s1 > s2) {
     winnerId = p1Id;

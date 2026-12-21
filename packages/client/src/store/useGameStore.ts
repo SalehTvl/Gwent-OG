@@ -93,8 +93,12 @@ function loadIdentity(): { name: string; playerId?: string; reconnectToken?: str
 }
 
 function loadActiveFaction(): FactionId {
-  const saved = localStorage.getItem(STORAGE_FACTION_KEY) as FactionId | null;
-  if (saved && saved in DEFAULT_DECKS) return saved;
+  try {
+    const saved = localStorage.getItem(STORAGE_FACTION_KEY) as FactionId | null;
+    if (saved && saved in DEFAULT_DECKS) return saved;
+  } catch {
+    // fallback
+  }
   return 'northern_realms';
 }
 

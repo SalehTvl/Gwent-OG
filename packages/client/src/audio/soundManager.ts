@@ -71,11 +71,15 @@ class SoundManager {
   private readonly lastPlayedAt = new Map<UiSfxType, number>();
 
   constructor() {
-    if (typeof window !== 'undefined') {
-      const savedSfx = localStorage.getItem('gwent_sfx');
-      const savedMusic = localStorage.getItem('gwent_music');
-      if (savedSfx !== null) this.sfxEnabled = savedSfx === 'true';
-      if (savedMusic !== null) this.musicEnabled = savedMusic === 'true';
+    try {
+      if (typeof window !== 'undefined' && typeof window.localStorage?.getItem === 'function') {
+        const savedSfx = window.localStorage.getItem('gwent_sfx');
+        const savedMusic = window.localStorage.getItem('gwent_music');
+        if (savedSfx !== null) this.sfxEnabled = savedSfx === 'true';
+        if (savedMusic !== null) this.musicEnabled = savedMusic === 'true';
+      }
+    } catch {
+      // ignore storage errors in restricted environments
     }
   }
 
