@@ -76,10 +76,16 @@ export function createServerApp(options: {
       express.static(options.staticDir, {
         maxAge: '1d',
         index: 'index.html',
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
       }),
     );
 
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(options.staticDir!, 'index.html'));
     });
   }
