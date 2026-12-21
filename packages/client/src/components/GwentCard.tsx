@@ -1,32 +1,25 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import type { CardDefinition } from '@gwent/shared';
 import {
-  Crosshair,
-  Eye,
-  Flame,
-  Heart,
-  Link2,
-  Megaphone,
-  Shield,
-  Skull,
-  Snowflake,
-  CloudFog,
-  CloudRain,
-  Sun,
-  Swords,
-  Users,
-  Sparkles,
-  RefreshCw,
-  Castle,
-  Plus,
-} from 'lucide-react';
-import type { ArtArchetype, CardDefinition, FactionId } from '@gwent/shared';
-import { FACTIONS } from '@gwent/shared';
+  getAbilityIconSrc,
+  getCardLgSrc,
+  getCardSmSrc,
+  getPowerBadgeSrc,
+  getRowIconSrc,
+} from '../assets/cardAssets';
+import { soundManager } from '../audio/soundManager';
 
 interface GwentCardProps {
   card: CardDefinition;
   effectiveStrength?: number;
-  size?: 'board' | 'hand' | 'deck' | 'inspect';
+  /**
+   * 'board'   = authentic Witcher 3 sm card + power/row/ability PNG badges (for rows & hand)
+   * 'hand'    = slightly larger sm card for the hand tray
+   * 'deck'    = full official Witcher 3 lg card (for Deck Builder, Mulligan, Medic, Graveyard)
+   * 'inspect' = large official Witcher 3 lg card for right-side board preview
+   */
+  variant?: 'board' | 'hand' | 'deck' | 'inspect';
   selected?: boolean;
   highlighted?: boolean;
   disabled?: boolean;
@@ -35,125 +28,127 @@ interface GwentCardProps {
   onHover?: (card: CardDefinition | null) => void;
 }
 
-const FACTION_PALETTES: Record<FactionId | 'neutral', { bg: string; accent: string; glow: string }> = {
-  northern_realms: { bg: 'linear-gradient(160deg, #1b3b66 0%, #0f2038 100%)', accent: '#60a5fa', glow: 'rgba(96,165,250,0.35)' },
-  nilfgaard: { bg: 'linear-gradient(160deg, #2d2618 0%, #120f0a 100%)', accent: '#eab308', glow: 'rgba(234,179,8,0.35)' },
-  monsters: { bg: 'linear-gradient(160deg, #5c1616 0%, #240808 100%)', accent: '#f97316', glow: 'rgba(249,115,22,0.38)' },
-  scoiatael: { bg: 'linear-gradient(160deg, #1d422a 0%, #0c1f13 100%)', accent: '#86efac', glow: 'rgba(134,239,172,0.3)' },
-  skellige: { bg: 'linear-gradient(160deg, #322454 0%, #161028 100%)', accent: '#7dd3fc', glow: 'rgba(125,211,252,0.35)' },
-  neutral: { bg: 'linear-gradient(160deg, #423322 0%, #1f170f 100%)', accent: '#e6c26e', glow: 'rgba(230,194,110,0.35)' },
-};
-
-function renderArtGlyph(archetype: ArtArchetype, color: string, size: number) {
-  switch (archetype) {
-    case 'weather_frost':
-      return <Snowflake size={size} color="#bae6fd" strokeWidth={1.6} />;
-    case 'weather_fog':
-      return <CloudFog size={size} color="#cbd5e1" strokeWidth={1.6} />;
-    case 'weather_rain':
-      return <CloudRain size={size} color="#60a5fa" strokeWidth={1.6} />;
-    case 'weather_storm':
-      return <CloudRain size={size} color="#a78bfa" strokeWidth={1.6} />;
-    case 'weather_clear':
-      return <Sun size={size} color="#fde047" strokeWidth={1.6} />;
-    case 'special_horn':
-      return <Megaphone size={size} color="#fbbf24" strokeWidth={1.6} />;
-    case 'special_scorch':
-      return <Flame size={size} color="#fb923c" strokeWidth={1.6} />;
-    case 'special_decoy':
-      return <RefreshCw size={size} color="#e2e8f0" strokeWidth={1.6} />;
-    case 'special_mardroeme':
-      return <Sparkles size={size} color="#c084fc" strokeWidth={1.6} />;
-    case 'spy':
-      return <Eye size={size} color={color} strokeWidth={1.5} />;
-    case 'medic':
-      return <Heart size={size} color="#f87171" strokeWidth={1.5} />;
-    case 'siege':
-      return <Castle size={size} color={color} strokeWidth={1.5} />;
-    case 'archer':
-      return <Crosshair size={size} color={color} strokeWidth={1.5} />;
-    case 'monster':
-    case 'vampire':
-    case 'crone':
-      return <Skull size={size} color={color} strokeWidth={1.5} />;
-    case 'witcher':
-      return <Swords size={size} color="#fde68a" strokeWidth={1.7} />;
-    case 'sorceress':
-      return <Sparkles size={size} color="#e879f9" strokeWidth={1.6} />;
-    default:
-      return <Shield size={size} color={color} strokeWidth={1.5} />;
-  }
-}
-
-export function getAbilityMeta(card: CardDefinition): { label: string; desc: string; icon: React.ReactNode } | null {
+export function getAbilityDescription(card: CardDefinition): { title: string; text: string; icon: string | null } | null {
   if (card.type === 'weather') {
-    const map: Record<string, { label: string; desc: string }> = {
-      frost: { label: 'Biting Frost', desc: 'Sets all non-hero Melee units on both sides to 1 strength.' },
-      fog: { label: 'Impenetrable Fog', desc: 'Sets all non-hero Ranged units on both sides to 1 strength.' },
-      rain: { label: 'Torrential Rain', desc: 'Sets all non-hero Siege units on both sides to 1 strength.' },
-      storm: { label: 'Skellige Storm', desc: 'Sets all non-hero Ranged and Siege units to 1 strength.' },
-      clear: { label: 'Clear Weather', desc: 'Removes all active weather effects from the board.' },
+    const weatherMap: Record<string, { title: string; text: string; icon: string }> = {
+      frost: {
+        title: 'Biting Frost',
+        text: 'Sets the strength of all Close Combat units to 1 for both players.',
+        icon: '/img/icons/card_ability_frost.png',
+      },
+      fog: {
+        title: 'Impenetrable Fog',
+        text: 'Sets the strength of all Ranged Combat units to 1 for both players.',
+        icon: '/img/icons/card_ability_fog.png',
+      },
+      rain: {
+        title: 'Torrential Rain',
+        text: 'Sets the strength of all Siege units to 1 for both players.',
+        icon: '/img/icons/card_ability_rain.png',
+      },
+      storm: {
+        title: 'Skellige Storm',
+        text: 'Reduces the strength of all Ranged and Siege units to 1 for both players.',
+        icon: '/img/icons/card_ability_storm.png',
+      },
+      clear: {
+        title: 'Clear Weather',
+        text: 'Removes all Weather cards (Biting Frost, Impenetrable Fog, Torrential Rain) in play.',
+        icon: '/img/icons/card_ability_clear.png',
+      },
     };
-    const info = card.weather ? map[card.weather] : undefined;
-    return info ? { ...info, icon: <Sun size={11} /> } : null;
+    return card.weather ? weatherMap[card.weather] ?? null : null;
   }
 
   switch (card.ability) {
     case 'spy':
-      return { label: 'Spy', desc: 'Place on opponent’s battlefield and draw 2 cards from your deck.', icon: <Eye size={11} /> };
+      return {
+        title: 'Spy',
+        text: "Place on your opponent's battlefield (counts towards their total) and draw 2 cards from your deck.",
+        icon: '/img/icons/card_ability_spy.png',
+      };
     case 'medic':
-      return { label: 'Medic', desc: 'Revive 1 non-hero unit from your discard pile and play it instantly.', icon: <Heart size={11} /> };
+      return {
+        title: 'Medic',
+        text: 'Choose one non-hero unit card from your discard pile and play it instantly.',
+        icon: '/img/icons/card_ability_medic.png',
+      };
     case 'tight_bond':
-      return { label: 'Tight Bond', desc: 'Multiplies strength by the number of matching bonded units on the same row.', icon: <Link2 size={11} /> };
+      return {
+        title: 'Tight Bond',
+        text: 'Place next to a card with the same name to double the strength of both cards.',
+        icon: '/img/icons/card_ability_bond.png',
+      };
     case 'morale_boost':
-      return { label: 'Morale Boost', desc: 'Adds +1 strength to all other non-hero units on the same row.', icon: <Plus size={11} /> };
+      return {
+        title: 'Morale Boost',
+        text: 'Adds +1 to all units in the row (excluding itself).',
+        icon: '/img/icons/card_ability_morale.png',
+      };
     case 'muster':
-      return { label: 'Muster', desc: 'Immediately summons all matching cards from your deck and hand.', icon: <Users size={11} /> };
+      return {
+        title: 'Muster',
+        text: 'Find any cards with the same name in your deck and hand and play them instantly.',
+        icon: '/img/icons/card_ability_muster.png',
+      };
     case 'scorch_row':
-      return { label: 'Scorch (Row)', desc: 'Destroys strongest enemy unit(s) in matching row if row total ≥ 10.', icon: <Flame size={11} /> };
+      return {
+        title: 'Scorch',
+        text: "Destroy your enemy's strongest unit(s) in this row if their combined strength is 10 or more.",
+        icon: '/img/icons/card_ability_scorch.png',
+      };
     case 'scorch_board':
-      return { label: 'Scorch', desc: 'Destroys the strongest non-hero unit(s) across the entire battlefield.', icon: <Flame size={11} /> };
+      return {
+        title: 'Scorch',
+        text: 'Discard after playing. Kills the strongest non-hero card(s) on the battlefield.',
+        icon: '/img/icons/card_ability_scorch.png',
+      };
     case 'commanders_horn':
-      return { label: "Commander's Horn", desc: 'Doubles the strength of all non-hero units on this row.', icon: <Megaphone size={11} /> };
+      return {
+        title: "Commander's Horn",
+        text: 'Doubles the strength of all non-hero unit cards in that row. Limited to 1 per row.',
+        icon: '/img/icons/card_ability_horn.png',
+      };
     case 'decoy':
-      return { label: 'Decoy', desc: 'Swap with a non-hero unit on your board to return it to your hand.', icon: <RefreshCw size={11} /> };
+      return {
+        title: 'Decoy',
+        text: 'Swap with a non-hero card on your battlefield to return it to your hand.',
+        icon: '/img/icons/card_ability_decoy.png',
+      };
     case 'mardroeme':
-      return { label: 'Mardroeme', desc: 'Transforms all Berserker cards on the same row into fierce bears.', icon: <Sparkles size={11} /> };
+      return {
+        title: 'Mardroeme',
+        text: 'Triggers transformation of all Berserker cards on the same row.',
+        icon: '/img/icons/card_ability_mardroeme.png',
+      };
     case 'berserker':
-      return { label: 'Berserker', desc: 'Transforms into a powerful Vidkaarl when Mardroeme is active on its row.', icon: <Skull size={11} /> };
+      return {
+        title: 'Berserker',
+        text: 'Transforms into a bear when a Mardroeme card is on its row.',
+        icon: '/img/icons/card_ability_berserker.png',
+      };
     case 'avenger':
-      return { label: 'Avenger', desc: 'When removed from the battlefield, summons a powerful unit next round.', icon: <Sparkles size={11} /> };
+      return {
+        title: 'Avenger',
+        text: 'When this card is removed from the battlefield, it summons a powerful new unit card to take its place.',
+        icon: '/img/icons/card_ability_avenger.png',
+      };
     default:
+      if (card.isHero) {
+        return {
+          title: 'Hero',
+          text: 'Not affected by any special cards, weather effects, or abilities.',
+          icon: '/img/icons/power_hero.png',
+        };
+      }
       return null;
   }
 }
 
-function renderRowIcon(card: CardDefinition) {
-  if (card.type !== 'unit') return null;
-  if (card.rows.length > 1) {
-    return (
-      <span title="Agile (Melee or Ranged)" style={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
-        <Swords size={10} />
-      </span>
-    );
-  }
-  const r = card.rows[0];
-  if (r === 'melee') return <Swords size={11} />;
-  if (r === 'ranged') return <Crosshair size={11} />;
-  return <Castle size={11} />;
-}
-
-const SIZE_STYLES = {
-  board: { width: 64, height: 88, glyph: 22, font: '0.58rem', badge: 20 },
-  hand: { width: 76, height: 108, glyph: 26, font: '0.64rem', badge: 22 },
-  deck: { width: 112, height: 164, glyph: 38, font: '0.74rem', badge: 26 },
-  inspect: { width: 220, height: 325, glyph: 64, font: '0.95rem', badge: 36 },
-};
-
 export const GwentCard: React.FC<GwentCardProps> = ({
   card,
   effectiveStrength,
-  size = 'hand',
+  variant = 'hand',
   selected = false,
   highlighted = false,
   disabled = false,
@@ -161,289 +156,237 @@ export const GwentCard: React.FC<GwentCardProps> = ({
   onClick,
   onHover,
 }) => {
-  const dims = SIZE_STYLES[size];
-  const palette = FACTION_PALETTES[card.faction];
-  const shownStrength = effectiveStrength ?? card.strength;
-  const abilityMeta = getAbilityMeta(card);
+  // Large full Witcher 3 card (Deck Builder, Mulligan, Graveyard, Preview)
+  if (variant === 'deck' || variant === 'inspect') {
+    const isInspect = variant === 'inspect';
+    return (
+      <motion.div
+        layout={!isInspect}
+        initial={isInspect ? { opacity: 0, scale: 0.96 } : { opacity: 0, scale: 0.92 }}
+        animate={{
+          opacity: disabled ? 0.42 : 1,
+          scale: selected ? 1.04 : 1,
+        }}
+        whileHover={!disabled && !isInspect ? { scale: 1.04, y: -4, zIndex: 20 } : undefined}
+        transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+        onClick={!disabled ? onClick : undefined}
+        onMouseEnter={() => {
+          if (!isInspect) soundManager.playSfx('ui_card');
+          onHover?.(card);
+        }}
+        onMouseLeave={() => onHover?.(null)}
+        style={{
+          position: 'relative',
+          width: isInspect ? '100%' : '100%',
+          aspectRatio: '410 / 775',
+          borderRadius: isInspect ? 12 : 9,
+          overflow: 'hidden',
+          cursor: disabled ? 'default' : onClick ? 'pointer' : 'default',
+          boxShadow: selected
+            ? '0 0 20px rgba(253, 224, 71, 0.85), 0 8px 24px rgba(0,0,0,0.85)'
+            : highlighted
+              ? '0 0 16px rgba(74, 222, 128, 0.85), 0 6px 18px rgba(0,0,0,0.8)'
+              : '0 6px 18px rgba(0,0,0,0.75)',
+          border: selected
+            ? '2px solid #fde047'
+            : highlighted
+              ? '2px solid #4ade80'
+              : '1px solid rgba(218, 165, 32, 0.25)',
+          background: '#110c07',
+          flexShrink: 0,
+        }}
+      >
+        <img
+          src={getCardLgSrc(card.id)}
+          alt={card.name}
+          draggable={false}
+          loading="lazy"
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            display: 'block',
+          }}
+        />
 
+        {countBadge !== undefined && countBadge > 0 && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '4%',
+              right: '6%',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 3,
+              padding: '2px 7px',
+              borderRadius: 4,
+              background: 'rgba(12, 8, 4, 0.86)',
+              border: '1px solid rgba(218, 165, 32, 0.6)',
+              color: '#f7d774',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+            }}
+          >
+            <img src="/img/icons/preview_count.png" alt="" style={{ width: 13, height: 13 }} />
+            {countBadge}
+          </div>
+        )}
+      </motion.div>
+    );
+  }
+
+  // Board / Hand compact Witcher 3 card (authentic sm art + PNG overlays)
+  const shownStrength = effectiveStrength ?? card.strength;
   const isBuffed =
     card.type === 'unit' && !card.isHero && effectiveStrength !== undefined && effectiveStrength > card.strength;
   const isDebuffed =
     card.type === 'unit' && !card.isHero && effectiveStrength !== undefined && effectiveStrength < card.strength;
 
   const strengthColor = card.isHero
-    ? '#fef08a'
+    ? '#ffffff'
     : isBuffed
-      ? '#16a34a'
+      ? '#15803d'
       : isDebuffed
         ? '#dc2626'
-        : '#1e160f';
+        : '#111111';
 
-  const borderColor = selected
-    ? '#fde047'
-    : highlighted
-      ? '#4ade80'
-      : card.isHero
-        ? '#d97706'
-        : '#a68b5b';
+  const powerBadgeSrc = getPowerBadgeSrc(card.type, card.isHero, card.ability, card.weather);
+  const rowIconSrc = card.type === 'unit' ? getRowIconSrc(card.rows) : null;
+  const abilityIconSrc = card.type === 'unit' ? getAbilityIconSrc(card.ability) : null;
 
   return (
     <motion.div
       layout
-      initial={{ opacity: 0, scale: 0.88, y: -8 }}
+      initial={{ opacity: 0, scale: 0.82, y: -14 }}
       animate={{
-        opacity: disabled ? 0.55 : 1,
-        scale: selected ? 1.08 : 1,
+        opacity: disabled ? 0.62 : 1,
+        scale: selected ? 1.09 : 1,
         y: selected ? -10 : 0,
       }}
-      exit={{ opacity: 0, scale: 0.78 }}
+      exit={{ opacity: 0, scale: 0.72, filter: 'brightness(1.8)' }}
       whileHover={
-        !disabled && size !== 'inspect'
-          ? { y: size === 'hand' ? -12 : -4, scale: size === 'hand' ? 1.07 : 1.04, zIndex: 30 }
+        !disabled
+          ? { y: variant === 'hand' ? -12 : -3, scale: variant === 'hand' ? 1.07 : 1.03, zIndex: 35 }
           : undefined
       }
-      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+      transition={{ type: 'spring', stiffness: 460, damping: 30 }}
       onClick={!disabled ? onClick : undefined}
-      onMouseEnter={() => onHover?.(card)}
+      onMouseEnter={() => {
+        if (!disabled && variant === 'hand') soundManager.playSfx('ui_card');
+        onHover?.(card);
+      }}
       onMouseLeave={() => onHover?.(null)}
+      className={`gwent-sm-card ${selected ? 'selected' : ''} ${highlighted ? 'highlighted' : ''}`}
       style={{
-        width: dims.width,
-        height: dims.height,
-        borderRadius: size === 'inspect' ? 10 : 6,
-        border: `2px solid ${borderColor}`,
-        background: card.isHero
-          ? 'linear-gradient(180deg, #3a2710 0%, #1c1207 100%)'
-          : 'linear-gradient(180deg, #ebe0c9 0%, #d4c099 100%)',
-        boxShadow: selected
-          ? '0 0 18px rgba(253, 224, 71, 0.75), 0 8px 20px rgba(0,0,0,0.7)'
-          : highlighted
-            ? '0 0 14px rgba(74, 222, 128, 0.75), 0 6px 14px rgba(0,0,0,0.6)'
-            : '0 4px 12px rgba(0,0,0,0.6)',
         position: 'relative',
-        overflow: 'hidden',
+        height: '100%',
+        aspectRatio: '310 / 452',
+        borderRadius: 4,
+        overflow: 'visible',
         cursor: disabled ? 'default' : onClick ? 'pointer' : 'default',
-        display: 'flex',
-        flexDirection: 'column',
         flexShrink: 0,
+        boxShadow: selected
+          ? '0 0 0 2px #fde047, 0 0 16px rgba(253, 224, 71, 0.85), 0 6px 16px rgba(0,0,0,0.85)'
+          : highlighted
+            ? '0 0 0 2px #4ade80, 0 0 14px rgba(74, 222, 128, 0.85), 0 4px 12px rgba(0,0,0,0.8)'
+            : '0 3px 10px rgba(0, 0, 0, 0.85)',
       }}
     >
-      {/* Artwork Upper Frame */}
+      {/* Official Witcher 3 Row Artwork */}
+      <img
+        src={getCardSmSrc(card.id)}
+        alt={card.name}
+        draggable={false}
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          borderRadius: 4,
+          display: 'block',
+          border: card.isHero ? '1px solid rgba(245, 158, 11, 0.8)' : '1px solid rgba(40, 30, 18, 0.9)',
+        }}
+      />
+
+      {/* Top-Left Power / Special / Weather Badge */}
       <div
         style={{
-          flex: size === 'inspect' ? '0 0 56%' : '1 1 68%',
-          background: palette.bg,
-          position: 'relative',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          overflow: 'hidden',
-          borderBottom: `1px solid ${card.isHero ? '#b45309' : '#9c8357'}`,
+          position: 'absolute',
+          top: card.isHero ? '-7%' : '-4%',
+          left: card.isHero ? '-9%' : '-6%',
+          width: card.isHero ? '58%' : '42%',
+          height: card.isHero ? '40%' : '29%',
+          backgroundImage: `url(${powerBadgeSrc})`,
+          backgroundSize: 'contain',
+          backgroundRepeat: 'no-repeat',
+          backgroundPosition: 'top left',
+          pointerEvents: 'none',
+          zIndex: 3,
         }}
       >
-        {/* Subtle radial glow behind emblem */}
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: `radial-gradient(circle at 50% 45%, ${palette.glow}, transparent 70%)`,
-          }}
-        />
-        {/* Hero Sunburst Corner */}
-        {card.isHero && (
-          <div
-            style={{
-              position: 'absolute',
-              top: -8,
-              left: -8,
-              width: dims.badge * 1.65,
-              height: dims.badge * 1.65,
-              background: 'radial-gradient(circle, #f59e0b 0%, #92400e 65%, transparent 72%)',
-              opacity: 0.9,
-            }}
-          />
-        )}
-
-        {/* Art Glyph */}
-        <div style={{ position: 'relative', zIndex: 1, opacity: 0.92 }}>
-          {renderArtGlyph(card.archetype, palette.accent, dims.glyph)}
-        </div>
-
-        {/* Strength Badge (top-left) */}
         {card.type === 'unit' && (
-          <div
+          <span
             style={{
               position: 'absolute',
-              top: 3,
-              left: 3,
-              width: dims.badge,
-              height: dims.badge,
-              borderRadius: '50%',
-              background: card.isHero
-                ? 'radial-gradient(circle at 35% 30%, #451a03, #1c0a00)'
-                : 'radial-gradient(circle at 35% 30%, #ffffff, #e5dac3)',
-              border: `2px solid ${card.isHero ? '#fbbf24' : '#78623d'}`,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+              top: card.isHero ? '17%' : '10%',
+              left: card.isHero ? '13%' : '8%',
+              width: card.isHero ? '52%' : '70%',
+              textAlign: 'center',
+              fontFamily: "'Arial Narrow', 'Inter', sans-serif",
               fontWeight: 800,
-              fontSize: size === 'inspect' ? '1rem' : size === 'deck' ? '0.82rem' : '0.72rem',
+              fontSize: variant === 'hand' ? 'clamp(10px, 1.05vw, 17px)' : 'clamp(9px, 0.95vw, 15px)',
+              lineHeight: 1,
               color: strengthColor,
-              zIndex: 3,
-              boxShadow: '0 2px 4px rgba(0,0,0,0.5)',
+              textShadow: card.isHero
+                ? '0 1px 2px rgba(0,0,0,0.95)'
+                : isBuffed || isDebuffed
+                  ? '0 0 2px rgba(255,255,255,0.9)'
+                  : 'none',
             }}
           >
             {shownStrength}
-          </div>
-        )}
-
-        {/* Combat Row Badge (left below strength or bottom-left of art) */}
-        {card.type === 'unit' && (
-          <div
-            style={{
-              position: 'absolute',
-              top: dims.badge + 6,
-              left: 4,
-              width: size === 'inspect' ? 24 : 18,
-              height: size === 'inspect' ? 24 : 18,
-              borderRadius: '50%',
-              background: 'linear-gradient(180deg, #b8862d, #704e14)',
-              border: '1px solid #f5d68a',
-              color: '#1a1106',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 3,
-            }}
-          >
-            {renderRowIcon(card)}
-          </div>
-        )}
-
-        {/* Ability Icon Badge (bottom-right of art) */}
-        {abilityMeta && (
-          <div
-            title={`${abilityMeta.label}: ${abilityMeta.desc}`}
-            style={{
-              position: 'absolute',
-              bottom: 3,
-              right: 3,
-              width: size === 'inspect' ? 26 : 18,
-              height: size === 'inspect' ? 26 : 18,
-              borderRadius: '50%',
-              background: 'rgba(20, 14, 9, 0.88)',
-              border: '1px solid #e6c26e',
-              color: '#f5d68a',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 3,
-            }}
-          >
-            {abilityMeta.icon}
-          </div>
-        )}
-
-        {/* Count Badge for Deck Builder */}
-        {countBadge !== undefined && countBadge > 0 && (
-          <div
-            style={{
-              position: 'absolute',
-              top: 3,
-              right: 3,
-              padding: '1px 5px',
-              borderRadius: 4,
-              background: 'rgba(12, 8, 5, 0.88)',
-              border: '1px solid #c59b43',
-              color: '#fde68a',
-              fontSize: '0.68rem',
-              fontWeight: 700,
-              zIndex: 4,
-            }}
-          >
-            x{countBadge}
-          </div>
+          </span>
         )}
       </div>
 
-      {/* Parchment Nameplate / Description */}
-      <div
-        style={{
-          flex: size === 'inspect' ? '1 1 44%' : '0 0 auto',
-          padding: size === 'inspect' ? '10px 12px' : size === 'deck' ? '5px 6px' : '3px 4px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: size === 'inspect' ? 'space-between' : 'center',
-          alignItems: 'center',
-          textAlign: 'center',
-          background: card.isHero
-            ? 'linear-gradient(180deg, #2b1d0e 0%, #1a1108 100%)'
-            : 'linear-gradient(180deg, #efe5cf 0%, #d8c6a0 100%)',
-          color: card.isHero ? '#fef3c7' : '#1e160f',
-        }}
-      >
-        <div
-          className="font-display"
+      {/* Bottom-Right Row Icon (Close / Ranged / Siege / Agile) */}
+      {rowIconSrc && (
+        <img
+          src={rowIconSrc}
+          alt=""
+          draggable={false}
           style={{
-            fontSize: dims.font,
-            fontWeight: 700,
-            lineHeight: 1.15,
-            width: '100%',
-            overflowWrap: 'anywhere',
-            display: '-webkit-box',
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: 'vertical',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
+            position: 'absolute',
+            bottom: '3%',
+            right: '3%',
+            width: '30%',
+            aspectRatio: '1 / 1',
+            objectFit: 'contain',
+            pointerEvents: 'none',
+            zIndex: 3,
+            filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.8))',
           }}
-        >
-          {card.name}
-        </div>
+        />
+      )}
 
-        {size === 'inspect' && (
-          <>
-            <div
-              style={{
-                fontSize: '0.72rem',
-                color: card.isHero ? '#fbbf24' : '#6b4f24',
-                fontWeight: 600,
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                marginTop: 2,
-              }}
-            >
-              {card.isHero ? 'Hero • ' : ''}
-              {card.faction === 'neutral' ? 'Neutral' : FACTIONS[card.faction].name}
-            </div>
-
-            {abilityMeta && (
-              <div
-                style={{
-                  fontSize: '0.74rem',
-                  lineHeight: 1.25,
-                  padding: '4px 6px',
-                  borderRadius: 4,
-                  background: card.isHero ? 'rgba(255,255,255,0.07)' : 'rgba(30,22,15,0.08)',
-                  width: '100%',
-                }}
-              >
-                <strong>{abilityMeta.label}:</strong> {abilityMeta.desc}
-              </div>
-            )}
-
-            <div
-              className="font-lore"
-              style={{
-                fontSize: '0.78rem',
-                fontStyle: 'italic',
-                opacity: 0.8,
-                lineHeight: 1.2,
-              }}
-            >
-              “{card.quote}”
-            </div>
-          </>
-        )}
-      </div>
+      {/* Bottom-Left Ability Icon (Spy / Medic / Bond / Muster / Morale / Scorch / Horn) */}
+      {abilityIconSrc && (
+        <img
+          src={abilityIconSrc}
+          alt=""
+          draggable={false}
+          style={{
+            position: 'absolute',
+            bottom: '3%',
+            left: '3%',
+            width: '30%',
+            aspectRatio: '1 / 1',
+            objectFit: 'contain',
+            pointerEvents: 'none',
+            zIndex: 3,
+            filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.8))',
+          }}
+        />
+      )}
     </motion.div>
   );
 };

@@ -21,6 +21,7 @@ import type { FactionId } from '@gwent/shared';
 import { useGameStore } from '../store/useGameStore';
 import { soundManager } from '../audio/soundManager';
 import { FactionCrest } from './FactionCrest';
+import { getLeaderSmSrc } from '../assets/cardAssets';
 
 export const MainMenu: React.FC = () => {
   const {
@@ -75,7 +76,7 @@ export const MainMenu: React.FC = () => {
 
   return (
     <div
-      className="gwent-tabletop"
+      className="gwent-tavern-bg"
       style={{
         height: '100%',
         width: '100%',
@@ -169,29 +170,29 @@ export const MainMenu: React.FC = () => {
             <h1
               className="font-display"
               style={{
-                fontSize: '3.6rem',
+                fontSize: '3.8rem',
                 fontWeight: 800,
                 letterSpacing: '0.1em',
                 lineHeight: 1,
                 background: 'linear-gradient(180deg, #fff1c2 0%, #d4a647 60%, #8f651d 100%)',
                 WebkitBackgroundClip: 'text',
                 WebkitTextFillColor: 'transparent',
-                filter: 'drop-shadow(0 4px 12px rgba(0,0,0,0.8))',
+                filter: 'drop-shadow(0 4px 12px rgba(0,0,0,0.85))',
                 marginBottom: 10,
               }}
             >
               GWENT
             </h1>
             <p className="font-lore" style={{ fontSize: '1.15rem', color: 'var(--text-muted)', marginBottom: 26 }}>
-              “Care for a round of Gwent?” — Authentic tavern rules, all 5 factions, smooth animations, and real-time online duels.
+              “Care for a round of Gwent?” — Authentic Witcher 3 card art, tavern soundtracks, smooth animations, and real-time online duels.
             </p>
           </motion.div>
 
-          {/* Active Deck Summary Bar */}
+          {/* Active Deck Summary Bar with real Leader portrait & Faction shield */}
           <div
             className="panel-wood"
             style={{
-              padding: '14px 18px',
+              padding: '12px 16px',
               marginBottom: 20,
               display: 'flex',
               alignItems: 'center',
@@ -200,13 +201,24 @@ export const MainMenu: React.FC = () => {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <FactionCrest faction={activeFaction} size={44} />
+              <img
+                src={getLeaderSmSrc(activeDeck.leaderId)}
+                alt={leaderInfo?.name}
+                style={{
+                  width: 44,
+                  height: 62,
+                  objectFit: 'cover',
+                  borderRadius: 4,
+                  border: '1px solid var(--gold-mid)',
+                }}
+              />
+              <FactionCrest faction={activeFaction} size={42} />
               <div>
                 <div className="font-display" style={{ fontSize: '1rem', color: 'var(--gold-bright)' }}>
                   {factionInfo.name}
                 </div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  Leader: {leaderInfo?.name} — {leaderInfo?.title}
+                  {leaderInfo?.name} — {leaderInfo?.title}
                 </div>
                 <div
                   style={{
@@ -221,7 +233,13 @@ export const MainMenu: React.FC = () => {
                 </div>
               </div>
             </div>
-            <button className="btn-gwent" onClick={() => setScreen('deck_builder')}>
+            <button
+              className="btn-gwent"
+              onClick={() => {
+                soundManager.playSfx('menu_opening');
+                setScreen('deck_builder');
+              }}
+            >
               <Layers size={16} /> Deck Builder
             </button>
           </div>
@@ -250,7 +268,6 @@ export const MainMenu: React.FC = () => {
 
         {/* Right: Player Identity & Private 2-Player Lobby / Challenge */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Player Identity Card */}
           <div className="panel-wood" style={{ padding: '18px 20px' }}>
             <div
               className="font-display"
@@ -281,7 +298,7 @@ export const MainMenu: React.FC = () => {
                 justifyContent: 'space-between',
                 padding: '10px 14px',
                 borderRadius: 4,
-                background: 'rgba(10, 6, 3, 0.65)',
+                background: 'rgba(10, 6, 3, 0.72)',
                 border: '1px dashed rgba(212, 175, 55, 0.45)',
               }}
             >
@@ -303,7 +320,6 @@ export const MainMenu: React.FC = () => {
             </div>
           </div>
 
-          {/* Private 2-Player Lobby & Direct Challenge by Player ID */}
           <div className="panel-wood" style={{ padding: '18px 20px' }}>
             <div
               className="font-display"
@@ -312,7 +328,6 @@ export const MainMenu: React.FC = () => {
               DUEL A FRIEND (2-PLAYER LOBBY)
             </div>
 
-            {/* Direct Challenge by Player ID */}
             <div style={{ marginBottom: 14 }}>
               <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-muted)', marginBottom: 5 }}>
                 Challenge Online Player by Player ID
@@ -377,11 +392,11 @@ export const MainMenu: React.FC = () => {
       </div>
 
       {/* Footer */}
-      <div style={{ textAlign: 'center', fontSize: '0.74rem', color: 'var(--text-muted)', opacity: 0.7 }}>
-        GWENT-OG • Authentic Witcher 3 Rules Engine • Authoritative Server • Zero-Trust Self-Hosted Ready
+      <div style={{ textAlign: 'center', fontSize: '0.74rem', color: 'var(--text-muted)', opacity: 0.72 }}>
+        GWENT-OG • Authentic Witcher 3 Art &amp; Audio • Authoritative Multiplayer Server • Zero-Trust Self-Hosted
       </div>
 
-      {/* Searching Random Party Modal */}
+      {/* Searching Queue Modal */}
       <AnimatePresence>
         {inQueue && (
           <motion.div
@@ -391,7 +406,7 @@ export const MainMenu: React.FC = () => {
             style={{
               position: 'fixed',
               inset: 0,
-              background: 'rgba(8, 5, 3, 0.8)',
+              background: 'rgba(6, 5, 4, 0.85)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -399,7 +414,7 @@ export const MainMenu: React.FC = () => {
             }}
           >
             <div className="panel-wood" style={{ padding: '28px 36px', textAlign: 'center', maxWidth: 400 }}>
-              <Swords size={42} color="#e6c26e" style={{ marginBottom: 12 }} />
+              <img src="/img/icons/notif_me_coin.png" alt="" style={{ height: 76, marginBottom: 10 }} />
               <h2 className="font-display" style={{ fontSize: '1.3rem', color: 'var(--gold-bright)', marginBottom: 8 }}>
                 Searching for Opponent...
               </h2>
@@ -414,7 +429,7 @@ export const MainMenu: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Incoming Player ID Challenge Modal */}
+      {/* Incoming Player ID Challenge */}
       <AnimatePresence>
         {incomingChallenge && (
           <motion.div
@@ -458,7 +473,7 @@ export const MainMenu: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* AI Opponent Faction Picker Modal */}
+      {/* AI Opponent Faction Picker */}
       <AnimatePresence>
         {showAiPicker && (
           <motion.div
@@ -468,7 +483,7 @@ export const MainMenu: React.FC = () => {
             style={{
               position: 'fixed',
               inset: 0,
-              background: 'rgba(8, 5, 3, 0.82)',
+              background: 'rgba(6, 5, 4, 0.86)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -478,18 +493,14 @@ export const MainMenu: React.FC = () => {
           >
             <div
               className="panel-wood"
-              style={{ padding: '24px 28px', width: 460, maxWidth: '92vw' }}
+              style={{ padding: '24px 28px', width: 480, maxWidth: '92vw' }}
               onClick={(e) => e.stopPropagation()}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <h2 className="font-display" style={{ fontSize: '1.2rem', color: 'var(--gold-bright)' }}>
                   Choose AI Opponent Faction
                 </h2>
-                <button
-                  className="btn-gwent"
-                  style={{ padding: 6 }}
-                  onClick={() => setShowAiPicker(false)}
-                >
+                <button className="btn-gwent" style={{ padding: 6 }} onClick={() => setShowAiPicker(false)}>
                   <X size={16} />
                 </button>
               </div>
@@ -504,10 +515,10 @@ export const MainMenu: React.FC = () => {
                       startAiMatch(f.id as FactionId);
                     }}
                   >
-                    <FactionCrest faction={f.id} size={30} />
+                    <FactionCrest faction={f.id} size={34} />
                     <div style={{ textAlign: 'left' }}>
-                      <div className="font-display" style={{ fontSize: '0.9rem' }}>{f.name}</div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontFamily: 'Inter, sans-serif', fontWeight: 400 }}>
+                      <div className="font-display" style={{ fontSize: '0.92rem' }}>{f.name}</div>
+                      <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', fontFamily: 'Inter, sans-serif', fontWeight: 400 }}>
                         {f.perkDescription}
                       </div>
                     </div>
@@ -539,7 +550,7 @@ export const MainMenu: React.FC = () => {
             style={{
               position: 'fixed',
               inset: 0,
-              background: 'rgba(8, 5, 3, 0.85)',
+              background: 'rgba(6, 5, 4, 0.88)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -562,16 +573,10 @@ export const MainMenu: React.FC = () => {
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: '0.88rem', lineHeight: 1.55, color: 'var(--text-light)' }}>
                 <p>
-                  <strong>Objective:</strong> Win <strong>2 out of 3 rounds</strong> by finishing with a higher total strength across your three combat rows (Close Combat / Melee, Ranged, and Siege). You start with <strong>10 cards</strong> and do not automatically draw new cards each round — managing your hand across rounds is the heart of Gwent!
+                  <strong>Objective:</strong> Win <strong>2 out of 3 rounds</strong> by finishing with a higher total strength across Close Combat, Ranged, and Siege rows. You draw 10 cards at the start and do not automatically draw between rounds — knowing when to pass is key.
                 </p>
                 <p>
-                  <strong>Passing:</strong> Once you pass, you cannot play more cards that round, while your opponent may continue playing until they also pass. Knowing when to pass to preserve cards for Round 2 &amp; 3 wins games.
-                </p>
-                <p>
-                  <strong>Key Abilities:</strong> <em>Spy</em> plays on the enemy board to draw 2 cards • <em>Medic</em> revives a non-hero unit from your discard pile • <em>Tight Bond</em> multiplies matching units in the same row • <em>Muster</em> summons all matching allies from deck &amp; hand • <em>Scorch</em> destroys the strongest non-hero unit(s) • <em>Commander’s Horn</em> doubles a row • <em>Heroes</em> (golden sunburst) are immune to all weather, horns, decoys, and scorches!
-                </p>
-                <p>
-                  <strong>Multiplayer:</strong> Share your <strong>Player ID</strong> (e.g. <code>GWNT-XXXX</code>) so friends can challenge you directly, create a Private Lobby code, or jump into <strong>Random Party</strong> matchmaking.
+                  <strong>Key Abilities:</strong> <em>Spy</em> deploys on the enemy row and draws 2 cards • <em>Medic</em> revives a non-hero unit from your discard pile • <em>Tight Bond</em> multiplies matching units on the same row • <em>Muster</em> summons all matching allies from deck &amp; hand • <em>Scorch</em> destroys the strongest non-hero unit(s) • <em>Commander&apos;s Horn</em> doubles a row • <em>Heroes</em> are immune to weather, horns, decoys, and scorches.
                 </p>
               </div>
             </div>

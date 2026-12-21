@@ -1,21 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import {
-  Castle,
-  Crosshair,
-  Flag,
-  Hand,
-  Megaphone,
-  MessageSquare,
-  RotateCcw,
-  ScrollText,
-  Send,
-  Skull,
-  Sparkles,
-  Swords,
-  Trophy,
-  X,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Flag, MessageSquare, Music, RotateCcw, ScrollText, Send, Volume2, VolumeX, X } from 'lucide-react';
 import { FACTIONS, getCardDef, LEADERS } from '@gwent/shared';
 import type {
   CardDefinition,
@@ -25,8 +10,14 @@ import type {
   RowState,
 } from '@gwent/shared';
 import { useGameStore } from '../store/useGameStore';
-import { FactionCrest } from './FactionCrest';
-import { GwentCard } from './GwentCard';
+import {
+  FACTION_ASSETS,
+  getCardLgSrc,
+  getLeaderLgSrc,
+  getLeaderSmSrc,
+} from '../assets/cardAssets';
+import { GwentCard, getAbilityDescription } from './GwentCard';
+import { soundManager } from '../audio/soundManager';
 
 /** Mirrors engine.ts effective strength calculation for accurate board card badge coloring */
 function computeEffectiveStrength(
@@ -79,10 +70,20 @@ function computeEffectiveStrength(
   return value;
 }
 
-const ROW_META: Record<CombatRow, { label: string; icon: React.ReactNode }> = {
-  melee: { label: 'Close Combat', icon: <Swords size={15} /> },
-  ranged: { label: 'Ranged Combat', icon: <Crosshair size={15} /> },
-  siege: { label: 'Siege', icon: <Castle size={15} /> },
+interface BannerNotification {
+  id: number;
+  icon: string;
+  text: string;
+}
+
+/** Exact vertical % positions matching the 6 carved rows in /img/board.jpg (1920x1080) */
+const ROW_TOP_PCT: Record<string, number> = {
+  opp_siege: 1.4,
+  opp_ranged: 14.3,
+  opp_melee: 27.1,
+  me_melee: 40.8,
+  me_ranged: 53.6,
+  me_siege: 66.5,
 };
 
 export const GameBoard: React.FC = () => {
@@ -100,10 +101,68 @@ export const GameBoard: React.FC = () => {
 
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [hoveredCard, setHoveredCard] = useState<CardDefinition | null>(null);
-  const [rightTab, setRightTab] = useState<'log' | 'chat'>('log');
+  const [hoveredLeaderId, setHoveredLeaderId] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'log' | 'chat'>('log');
   const [chatInput, setChatInput] = useState('');
   const [graveyardModal, setGraveyardModal] = useState<{ title: string; cards: CardInstance[] } | null>(null);
   const [confirmForfeit, setConfirmForfeit] = useState(false);
+  const [banner, setBanner] = useState<BannerNotification | null>(null);
+  const [musicOn, setMusicOn] = useState(soundManager.isMusicEnabled());
+  const [sfxOn, setSfxOn] = useState(soundManager.isSfxEnabled());
+
+  const prevRoundRef = useRef<number>(1);
+  const prevTurnOwnerRef = useRef<string | null>(null);
+  const prevPhaseRef = useRef<string | null>(null);
+  const prevOppPassedRef = useRef<boolean>(false);
+
+  const showBanner = (icon: string, text: string) => {
+    const id = Date.now() + Math.random();
+    setBanner({ id, icon, text });
+    window.setTimeout(() => {
+      setBanner((curr) => (curr?.id === id ? null : curr));
+    }, 1750);
+  };
+
+  // Trigger authentic Witcher 3 center-screen banners on phase/round/turn transitions
+  useEffect(() => {
+    if (!gameView) return;
+    const { phase, roundNumber, activePlayerId, me, opponent, roundHistory } = gameView;
+
+    if (prevPhaseRef.current !== 'playing' && phase === 'playing') {
+      soundManager.playSfx('round1_start');
+      showBanner('/img/icons/notif_round_start.png', `Round ${roundNumber} Start`);
+    } else if (roundNumber > prevRoundRef.current) {
+      const lastRound = roundHistory[roundHistory.length - 1];
+      if (lastRound) {
+        if (lastRound.winnerId === me.id) {
+          showBanner('/img/icons/notif_win_round.png', 'You won the round!');
+        } else if (lastRound.winnerId === opponent.id) {
+          showBanner('/img/icons/notif_lose_round.png', 'Your opponent won the round');
+        } else {
+          showBanner('/img/icons/notif_draw_round.png', 'The round ended in a draw');
+        }
+      }
+    } else if (opponent.passed && !prevOppPassedRef.current && phase === 'playing') {
+      showBanner('/img/icons/notif_round_passed.png', `${opponent.name} has passed`);
+    } else if (
+      phase === 'playing' &&
+      prevTurnOwnerRef.current &&
+      prevTurnOwnerRef.current !== activePlayerId
+    ) {
+      if (activePlayerId === me.id) {
+        soundManager.playSfx('turn_me');
+        showBanner('/img/icons/notif_me_turn.png', 'Your turn!');
+      } else {
+        soundManager.playSfx('turn_op');
+      }
+    }
+
+    prevRoundRef.current = roundNumber;
+    prevTurnOwnerRef.current = activePlayerId;
+    prevPhaseRef.current = phase;
+    prevOppPassedRef.current = opponent.passed;
+  }, [gameView]);
 
   if (!gameView) return null;
 
@@ -120,7 +179,7 @@ export const GameBoard: React.FC = () => {
   const canUseLeader = isMyTurn && !me.leaderUsed && !me.leaderDisabled && !myLeader?.passive;
 
   const isSelectingDecoyTarget =
-    (selectedDef?.ability === 'decoy') || pendingChoice?.type === 'decoy_target';
+    selectedDef?.ability === 'decoy' || pendingChoice?.type === 'decoy_target';
 
   const getValidRowsForSelected = (): CombatRow[] => {
     if (!selectedDef || !isMyTurn) return [];
@@ -143,7 +202,6 @@ export const GameBoard: React.FC = () => {
     if (!isMyTurn) return;
     const def = getCardDef(card.definitionId);
 
-    // If clicking already selected card that needs no target choice -> play immediately!
     if (selectedCardId === card.instanceId) {
       if (def.type === 'weather' || def.ability === 'scorch_board') {
         sendGameAction({ type: 'PLAY_CARD', cardInstanceId: card.instanceId });
@@ -163,20 +221,19 @@ export const GameBoard: React.FC = () => {
       return;
     }
 
+    soundManager.playSfx('ui_card');
     setSelectedCardId(card.instanceId);
   };
 
   const handleRowClick = (isOppRow: boolean, rowName: CombatRow) => {
     if (!isMyTurn || !selectedCard || !selectedDef) return;
 
-    // Weather or Scorch plays anywhere
     if (selectedDef.type === 'weather' || selectedDef.ability === 'scorch_board') {
       sendGameAction({ type: 'PLAY_CARD', cardInstanceId: selectedCard.instanceId });
       setSelectedCardId(null);
       return;
     }
 
-    // Spies go to opponent's matching row
     if (selectedDef.ability === 'spy' && isOppRow && selectedDef.rows.includes(rowName)) {
       sendGameAction({
         type: 'PLAY_CARD',
@@ -187,7 +244,6 @@ export const GameBoard: React.FC = () => {
       return;
     }
 
-    // Friendly rows for normal units, agile, horn, mardroeme
     if (!isOppRow && validRows.includes(rowName) && selectedDef.ability !== 'spy') {
       sendGameAction({
         type: 'PLAY_CARD',
@@ -218,19 +274,34 @@ export const GameBoard: React.FC = () => {
     }
   };
 
-  const renderCombatRow = (isOppRow: boolean, rowName: CombatRow, rowState: RowState, rowScore: number) => {
+  const sortedHand = [...me.hand].sort((a, b) => {
+    const da = getCardDef(a.definitionId);
+    const db = getCardDef(b.definitionId);
+    if (da.type !== db.type) return da.type === 'unit' ? -1 : 1;
+    return db.strength - da.strength || da.name.localeCompare(db.name);
+  });
+
+  const renderCombatRow = (
+    isOppRow: boolean,
+    rowName: CombatRow,
+    rowState: RowState,
+    rowScore: number,
+  ) => {
+    const key = `${isOppRow ? 'opp' : 'me'}_${rowName}`;
+    const topPct = ROW_TOP_PCT[key]!;
+
     const isWeathered =
       (rowName === 'melee' && weather.frost) ||
       (rowName === 'ranged' && weather.fog) ||
       (rowName === 'siege' && weather.rain);
 
-    const weatherClass =
+    const weatherOverlayClass =
       rowName === 'melee' && weather.frost
-        ? 'weather-overlay-frost'
+        ? 'row-weather-frost'
         : rowName === 'ranged' && weather.fog
-          ? 'weather-overlay-fog'
+          ? 'row-weather-fog'
           : rowName === 'siege' && weather.rain
-            ? 'weather-overlay-rain'
+            ? 'row-weather-rain'
             : '';
 
     const isSpyTarget =
@@ -239,113 +310,101 @@ export const GameBoard: React.FC = () => {
       !isOppRow && isMyTurn && selectedDef?.ability !== 'spy' && validRows.includes(rowName);
     const isClickableRow = isSpyTarget || isFriendlyTarget;
 
+    const unitCount = rowState.units.length;
+    const overlapPx = unitCount > 9 ? -18 : unitCount > 7 ? -10 : 3;
+
     return (
       <div
-        key={`${isOppRow ? 'opp' : 'me'}_${rowName}`}
+        key={key}
         onClick={() => handleRowClick(isOppRow, rowName)}
         style={{
-          display: 'grid',
-          gridTemplateColumns: '48px 54px 1fr',
-          alignItems: 'center',
-          height: 94,
-          borderRadius: 4,
-          position: 'relative',
-          overflow: 'hidden',
-          background: isClickableRow
-            ? 'rgba(184, 139, 50, 0.22)'
-            : 'rgba(20, 13, 8, 0.72)',
-          border: `1px solid ${
-            isClickableRow
-              ? '#fde047'
-              : isWeathered
-                ? 'rgba(147, 197, 253, 0.45)'
-                : 'rgba(197, 155, 67, 0.24)'
-          }`,
-          cursor: isClickableRow ? 'pointer' : 'default',
-          transition: 'border-color 0.15s ease, background 0.15s ease',
+          position: 'absolute',
+          top: `${topPct}%`,
+          left: '26.5%',
+          width: '52.5%',
+          height: '12.1%',
+          zIndex: isClickableRow ? 10 : 4,
         }}
       >
-        {/* Animated Weather Overlay */}
-        {isWeathered && (
-          <div
-            className={weatherClass}
-            style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 1 }}
-          />
-        )}
-
-        {/* Row Total Score Circle */}
+        {/* Row Score Number (aligned directly over board.jpg silver/gold circle) */}
         <div
           style={{
+            position: 'absolute',
+            left: '0%',
+            top: '20%',
+            width: '5.3%',
+            height: '64%',
             display: 'flex',
-            flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 2,
+            fontFamily: "'Arial Narrow', 'Inter', sans-serif",
+            fontWeight: 800,
+            fontSize: 'clamp(12px, 1.65cqh * 1.4, 26px)',
+            color: '#111111',
+            textShadow: '0 0 6px rgba(255,255,255,0.85)',
+            pointerEvents: 'none',
+            zIndex: 6,
           }}
         >
-          <div
-            style={{
-              width: 34,
-              height: 34,
-              borderRadius: '50%',
-              background: 'radial-gradient(circle at 35% 30%, #f5ebd6, #c4ae82)',
-              border: '2px solid #8a6a2a',
-              color: '#1b120a',
-              fontWeight: 800,
-              fontSize: '0.92rem',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 2px 6px rgba(0,0,0,0.6)',
-            }}
-          >
-            {rowScore}
-          </div>
-          <div style={{ color: 'var(--gold-dim)', marginTop: 2 }}>{ROW_META[rowName].icon}</div>
+          {rowScore}
         </div>
 
-        {/* Commander's Horn Slot */}
+        {/* Carved Commander's Horn Slot */}
         <div
+          className={isClickableRow && selectedDef?.ability === 'commanders_horn' ? 'gwent-row-selectable' : ''}
           style={{
-            height: '82%',
-            borderRight: '1px solid rgba(197,155,67,0.2)',
-            borderLeft: '1px solid rgba(197,155,67,0.2)',
+            position: 'absolute',
+            left: '5.5%',
+            top: '4%',
+            width: '13.6%',
+            height: '92%',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: rowState.hornActive
-              ? 'radial-gradient(circle, rgba(234,179,8,0.35), rgba(120,70,10,0.18))'
-              : 'rgba(10, 6, 3, 0.35)',
-            zIndex: 2,
+            padding: '2px',
+            zIndex: 5,
           }}
-          title={rowState.hornActive ? "Commander's Horn Active (2x)" : "Commander's Horn Slot"}
         >
-          <Megaphone
-            size={20}
-            color={rowState.hornActive ? '#fde047' : 'rgba(197,155,67,0.28)'}
-          />
+          {rowState.hornActive && (
+            <GwentCard
+              card={getCardDef(rowState.hornCard?.definitionId ?? 'special_horn')}
+              variant="board"
+              onHover={setHoveredCard}
+            />
+          )}
         </div>
 
-        {/* Units Track */}
+        {/* Carved Unit Cards Track */}
         <div
+          className={isClickableRow && selectedDef?.ability !== 'commanders_horn' ? 'gwent-row-selectable' : ''}
           style={{
+            position: 'absolute',
+            left: '19.8%',
+            top: '4%',
+            width: '79.6%',
+            height: '92%',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: rowState.units.length > 9 ? -14 : 5,
-            padding: '0 8px',
-            overflowX: 'auto',
-            zIndex: 2,
+            padding: '2px 8px',
+            overflow: 'visible',
+            zIndex: 5,
           }}
         >
           <AnimatePresence>
-            {rowState.units.map((u) => {
+            {rowState.units.map((u, idx) => {
               const def = getCardDef(u.definitionId);
               const eff = computeEffectiveStrength(gameView, isOppRow, rowName, u);
-              const isDecoyCandidate = !isOppRow && isSelectingDecoyTarget && def.type === 'unit' && !def.isHero;
+              const isDecoyCandidate =
+                !isOppRow && isSelectingDecoyTarget && def.type === 'unit' && !def.isHero;
               return (
                 <div
                   key={u.instanceId}
+                  style={{
+                    height: '96%',
+                    marginLeft: idx === 0 ? 0 : overlapPx,
+                    zIndex: idx + 1,
+                  }}
                   onClick={(e) => {
                     if (isDecoyCandidate) {
                       e.stopPropagation();
@@ -356,7 +415,7 @@ export const GameBoard: React.FC = () => {
                   <GwentCard
                     card={def}
                     effectiveStrength={eff}
-                    size="board"
+                    variant="board"
                     highlighted={isDecoyCandidate}
                     onHover={setHoveredCard}
                   />
@@ -364,15 +423,23 @@ export const GameBoard: React.FC = () => {
               );
             })}
           </AnimatePresence>
-          {rowState.units.length === 0 && (
-            <span
-              className="font-display"
-              style={{ fontSize: '0.68rem', color: 'rgba(197,155,67,0.25)', letterSpacing: '0.16em' }}
-            >
-              {ROW_META[rowName].label.toUpperCase()}
-            </span>
-          )}
         </div>
+
+        {/* Real Witcher 3 Weather Row Overlay */}
+        {isWeathered && (
+          <div
+            className={weatherOverlayClass}
+            style={{
+              position: 'absolute',
+              left: '5.6%',
+              top: '0%',
+              width: '94%',
+              height: '100%',
+              pointerEvents: 'none',
+              zIndex: 8,
+            }}
+          />
+        )}
       </div>
     );
   };
@@ -384,390 +451,938 @@ export const GameBoard: React.FC = () => {
     setChatInput('');
   };
 
-  const sortedHand = [...me.hand].sort((a, b) => {
-    const da = getCardDef(a.definitionId);
-    const db = getCardDef(b.definitionId);
-    if (da.type !== db.type) return da.type === 'unit' ? -1 : 1;
-    return db.strength - da.strength || da.name.localeCompare(db.name);
-  });
+  const previewCard = hoveredCard ?? selectedDef;
+  const previewAbility = previewCard ? getAbilityDescription(previewCard) : null;
+  const previewLeader = hoveredLeaderId ? LEADERS[hoveredLeaderId] : null;
 
   return (
-    <div
-      className="gwent-tabletop"
-      style={{
-        height: '100%',
-        width: '100%',
-        display: 'grid',
-        gridTemplateColumns: 'minmax(195px, 230px) minmax(0, 1fr) minmax(185px, 215px)',
-        gap: 10,
-        padding: 10,
-        overflow: 'hidden',
-        position: 'relative',
-      }}
-    >
-      {/* ===================== LEFT SIDEBAR: LEADERS, HUD, WEATHER ===================== */}
-      <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 8, minHeight: 0 }}>
-        {/* Opponent Leader */}
+    <div className="gwent-board-viewport">
+      <div className="gwent-board-stage">
+        {/* ===================== TOP-LEFT UTILITY CONTROLS ===================== */}
         <div
-          className="panel-wood"
           style={{
-            padding: '8px 10px',
-            opacity: opponent.leaderUsed || opponent.leaderDisabled ? 0.52 : 1,
-          }}
-          title={oppLeader?.description}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="font-display" style={{ fontSize: '0.72rem', color: 'var(--gold-bright)' }}>
-              {oppLeader?.name}
-            </span>
-            <span style={{ fontSize: '0.64rem', color: opponent.leaderDisabled ? '#f87171' : 'var(--text-muted)' }}>
-              {opponent.leaderDisabled ? 'DISABLED' : opponent.leaderUsed ? 'USED' : 'READY'}
-            </span>
-          </div>
-          <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{oppLeader?.title}</div>
-        </div>
-
-        {/* Opponent Profile & Total Score */}
-        <div
-          className="panel-wood"
-          style={{
-            padding: '10px 12px',
-            borderColor: gameView.activePlayerId === opponent.id && phase === 'playing' ? '#fde047' : 'var(--border-brass)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <FactionCrest faction={opponent.faction} size={36} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="font-display" style={{ fontSize: '0.86rem', color: 'var(--text-light)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {opponent.name}
-              </div>
-              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                {FACTIONS[opponent.faction].name}
-              </div>
-            </div>
-            <div
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: '50%',
-                background: scores.opponent.total > scores.me.total
-                  ? 'radial-gradient(circle, #fde047, #b45309)'
-                  : 'radial-gradient(circle, #3f2d1e, #1a110a)',
-                border: '2px solid #e6c26e',
-                color: scores.opponent.total > scores.me.total ? '#1a0f04' : '#fef3c7',
-                fontWeight: 800,
-                fontSize: '1.1rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 2px 10px rgba(0,0,0,0.65)',
-              }}
-            >
-              {scores.opponent.total}
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', color: 'var(--gold-bright)' }}>
-              <Hand size={14} /> {opponent.handCount}
-            </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <div className={`gem-ruby ${opponent.gems >= 1 ? 'active' : 'lost'}`} />
-              <div className={`gem-ruby ${opponent.gems >= 2 ? 'active' : 'lost'}`} />
-            </div>
-            {opponent.passed && (
-              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#fbbf24', letterSpacing: '0.08em' }}>
-                PASSED
-              </span>
-            )}
-          </div>
-          {!opponentConnected && !isAiMatch && (
-            <div style={{ fontSize: '0.7rem', color: '#f87171', marginTop: 4 }}>Opponent reconnecting...</div>
-          )}
-        </div>
-
-        {/* Active Weather Zone */}
-        <div
-          className="panel-wood"
-          style={{
-            padding: 10,
-            minHeight: 86,
+            position: 'absolute',
+            top: '1.2%',
+            left: '1%',
             display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
             gap: 6,
+            zIndex: 40,
           }}
         >
-          <div className="font-display" style={{ fontSize: '0.68rem', color: 'var(--gold-dim)', letterSpacing: '0.14em' }}>
-            ROUND {gameView.roundNumber} • WEATHER
-          </div>
-          {weather.cards.length === 0 ? (
-            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>Clear Skies</div>
-          ) : (
-            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', justifyContent: 'center' }}>
-              {weather.cards.map((wc) => (
-                <GwentCard key={wc.instanceId} card={getCardDef(wc.definitionId)} size="board" onHover={setHoveredCard} />
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Action Controls: Pass & Forfeit */}
-        <div style={{ display: 'flex', gap: 6 }}>
           <button
-            className="btn-gwent btn-gwent-primary"
-            style={{ flex: 1, padding: '10px 8px', fontSize: '0.8rem' }}
-            disabled={!isMyTurn}
-            onClick={() => {
-              setSelectedCardId(null);
-              sendGameAction({ type: 'PASS' });
-            }}
-          >
-            Pass Round
-          </button>
-          <button
-            className="btn-gwent btn-gwent-danger"
-            style={{ padding: '10px 10px' }}
-            title="Forfeit Match"
+            className="btn-gwent"
+            style={{ padding: '5px 9px', fontSize: '0.7rem' }}
+            title="Forfeit / Exit"
             onClick={() => setConfirmForfeit(true)}
           >
-            <Flag size={15} />
+            <Flag size={13} />
+          </button>
+          <button
+            className="btn-gwent"
+            style={{ padding: '5px 8px' }}
+            title={musicOn ? 'Mute Music' : 'Play Tavern Music'}
+            onClick={() => setMusicOn(soundManager.toggleMusic())}
+          >
+            <Music size={13} style={{ opacity: musicOn ? 1 : 0.4 }} />
+          </button>
+          <button
+            className="btn-gwent"
+            style={{ padding: '5px 8px' }}
+            title={sfxOn ? 'Mute SFX' : 'Enable SFX'}
+            onClick={() => setSfxOn(soundManager.toggleSfx())}
+          >
+            {sfxOn ? <Volume2 size={13} /> : <VolumeX size={13} style={{ opacity: 0.45 }} />}
+          </button>
+          <button
+            className="btn-gwent"
+            style={{ padding: '5px 9px', fontSize: '0.7rem' }}
+            onClick={() => setDrawerOpen((v) => !v)}
+          >
+            {isAiMatch ? <ScrollText size={13} /> : <MessageSquare size={13} />}
+            <span>{isAiMatch ? 'Log' : `Log / Chat${chat.length ? ` (${chat.length})` : ''}`}</span>
           </button>
         </div>
 
-        {/* My Profile & Total Score */}
-        <div
-          className="panel-wood"
-          style={{
-            padding: '10px 12px',
-            borderColor: isMyTurn ? '#4ade80' : 'var(--border-brass)',
-            boxShadow: isMyTurn ? '0 0 16px rgba(74, 222, 128, 0.25)' : undefined,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <FactionCrest faction={me.faction} size={36} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="font-display" style={{ fontSize: '0.86rem', color: 'var(--gold-bright)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {me.name}
-              </div>
-              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                {FACTIONS[me.faction].name}
-              </div>
-            </div>
-            <div
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: '50%',
-                background: scores.me.total > scores.opponent.total
-                  ? 'radial-gradient(circle, #fde047, #b45309)'
-                  : 'radial-gradient(circle, #3f2d1e, #1a110a)',
-                border: '2px solid #e6c26e',
-                color: scores.me.total > scores.opponent.total ? '#1a0f04' : '#fef3c7',
-                fontWeight: 800,
-                fontSize: '1.1rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 2px 10px rgba(0,0,0,0.65)',
-              }}
-            >
-              {scores.me.total}
-            </div>
-          </div>
+        {/* ===================== LEFT PANEL: LEADERS, HUDs, WEATHER, PASS ===================== */}
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', color: 'var(--gold-bright)' }}>
-              <Hand size={14} /> {me.hand.length}
-            </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <div className={`gem-ruby ${me.gems >= 1 ? 'active' : 'lost'}`} />
-              <div className={`gem-ruby ${me.gems >= 2 ? 'active' : 'lost'}`} />
-            </div>
-            {me.passed ? (
-              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#fbbf24' }}>PASSED</span>
-            ) : isMyTurn ? (
-              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#4ade80' }}>YOUR TURN</span>
-            ) : null}
-          </div>
+        {/* Opponent Leader Slot */}
+        <div
+          style={{
+            position: 'absolute',
+            top: '7.6%',
+            left: '7.1%',
+            width: '5.5%',
+            height: '12.6%',
+            zIndex: 10,
+          }}
+          onMouseEnter={() => setHoveredLeaderId(opponent.leaderId)}
+          onMouseLeave={() => setHoveredLeaderId(null)}
+        >
+          <img
+            src={getLeaderSmSrc(opponent.leaderId)}
+            alt={oppLeader?.name}
+            draggable={false}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              borderRadius: 5,
+              opacity: opponent.leaderUsed || opponent.leaderDisabled ? 0.45 : 1,
+              filter: opponent.leaderUsed || opponent.leaderDisabled ? 'grayscale(0.75)' : 'none',
+              boxShadow: '0 3px 10px rgba(0,0,0,0.85)',
+            }}
+          />
+          {!opponent.leaderUsed && !opponent.leaderDisabled && (
+            <img
+              src="/img/icons/icon_leader_active.png"
+              alt="Ready"
+              style={{
+                position: 'absolute',
+                right: '-44%',
+                top: '32%',
+                width: '36%',
+                pointerEvents: 'none',
+              }}
+            />
+          )}
         </div>
 
-        {/* My Leader Card (Clickable!) */}
+        {/* Opponent Stats HUD */}
+        <div
+          className={gameView.activePlayerId === opponent.id && phase === 'playing' ? 'hud-active-turn' : ''}
+          style={{
+            position: 'absolute',
+            top: '24.2%',
+            left: '0%',
+            width: '23.4%',
+            height: '12.6%',
+            background: 'rgba(12, 10, 8, 0.72)',
+            zIndex: 10,
+          }}
+        >
+          {/* Portrait + Border + Faction Shield */}
+          <div
+            style={{
+              position: 'absolute',
+              left: '27%',
+              top: '10%',
+              height: '80%',
+              aspectRatio: '1 / 1',
+              background: "url('/img/icons/profile.png') center / contain no-repeat",
+              borderRadius: '50%',
+            }}
+          >
+            <img
+              src="/img/icons/icon_player_border.png"
+              alt=""
+              style={{ position: 'absolute', inset: '-10%', width: '120%', height: '120%', objectFit: 'contain' }}
+            />
+            <img
+              src={FACTION_ASSETS[opponent.faction].shield}
+              alt={FACTIONS[opponent.faction].name}
+              style={{ position: 'absolute', left: '-14%', top: '-4%', width: '48%', height: '48%', objectFit: 'contain' }}
+            />
+          </div>
+
+          {/* Name & Faction */}
+          <div
+            className="font-display"
+            style={{
+              position: 'absolute',
+              left: '52%',
+              top: '10%',
+              width: '40%',
+              fontSize: 'clamp(10px, 1.05cqw, 17px)',
+              fontWeight: 700,
+              color: '#f5d782',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {opponent.name}
+          </div>
+          <div
+            style={{
+              position: 'absolute',
+              left: '52%',
+              top: '30%',
+              width: '40%',
+              fontSize: 'clamp(9px, 0.85cqw, 13px)',
+              color: '#c9b38c',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {FACTIONS[opponent.faction].name}
+          </div>
+
+          {/* Hand Count */}
+          <div
+            style={{
+              position: 'absolute',
+              left: '52%',
+              top: '57%',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              fontSize: 'clamp(11px, 1.35cqw, 22px)',
+              fontWeight: 800,
+              color: '#f5d782',
+            }}
+          >
+            <img src="/img/icons/icon_card_count.png" alt="Cards" style={{ height: 'clamp(14px, 1.8cqw, 28px)' }} />
+            {opponent.handCount}
+          </div>
+
+          {/* 2 Ruby Gems */}
+          <div style={{ position: 'absolute', left: '70%', top: '57%', display: 'flex', gap: 4 }}>
+            <img
+              src={opponent.gems >= 2 ? '/img/icons/icon_gem_on.png' : '/img/icons/icon_gem_off.png'}
+              alt="Gem"
+              style={{ height: 'clamp(15px, 2cqw, 30px)' }}
+            />
+            <img
+              src={opponent.gems >= 1 ? '/img/icons/icon_gem_on.png' : '/img/icons/icon_gem_off.png'}
+              alt="Gem"
+              style={{ height: 'clamp(15px, 2cqw, 30px)' }}
+            />
+          </div>
+
+          {/* Total Score Medal (aligned over board.jpg silver circle) */}
+          <div
+            style={{
+              position: 'absolute',
+              left: '93.8%',
+              top: '27%',
+              width: '14%',
+              aspectRatio: '1 / 1',
+              background: "url('/img/icons/score_total_op.png') center / contain no-repeat",
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontFamily: "'Arial Narrow', 'Inter', sans-serif",
+              fontWeight: 800,
+              fontSize: 'clamp(13px, 1.9cqw, 30px)',
+              color: '#111',
+              textShadow: '0 0 6px rgba(255,255,255,0.9)',
+            }}
+          >
+            {scores.opponent.total > scores.me.total && (
+              <img
+                src="/img/icons/icon_high_score.png"
+                alt="Leading"
+                style={{
+                  position: 'absolute',
+                  width: '185%',
+                  height: '185%',
+                  pointerEvents: 'none',
+                }}
+              />
+            )}
+            <span style={{ position: 'relative', zIndex: 2 }}>{scores.opponent.total}</span>
+          </div>
+
+          {opponent.passed && (
+            <div
+              className="font-display"
+              style={{
+                position: 'absolute',
+                left: '86%',
+                top: '86%',
+                color: '#f5d782',
+                fontSize: 'clamp(10px, 1.15cqw, 18px)',
+                fontWeight: 700,
+                textShadow: '0 2px 6px #000',
+              }}
+            >
+              PASSED
+            </div>
+          )}
+          {!opponentConnected && !isAiMatch && (
+            <div style={{ position: 'absolute', left: '52%', bottom: '-18%', fontSize: '0.72rem', color: '#f87171' }}>
+              Reconnecting...
+            </div>
+          )}
+        </div>
+
+        {/* Carved Weather Box */}
+        <div
+          onClick={() => {
+            if (isMyTurn && selectedCard && selectedDef?.type === 'weather') {
+              sendGameAction({ type: 'PLAY_CARD', cardInstanceId: selectedCard.instanceId });
+              setSelectedCardId(null);
+            }
+          }}
+          className={isMyTurn && selectedDef?.type === 'weather' ? 'gwent-row-selectable' : ''}
+          style={{
+            position: 'absolute',
+            top: '41.3%',
+            left: '7.4%',
+            width: '14.5%',
+            height: '12.7%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 4,
+            padding: '4px 6px',
+            zIndex: 10,
+          }}
+        >
+          <AnimatePresence>
+            {weather.cards.map((wc) => (
+              <div key={wc.instanceId} style={{ height: '94%' }}>
+                <GwentCard card={getCardDef(wc.definitionId)} variant="board" onHover={setHoveredCard} />
+              </div>
+            ))}
+          </AnimatePresence>
+        </div>
+
+        {/* My Stats HUD */}
+        <div
+          className={isMyTurn ? 'hud-active-turn' : ''}
+          style={{
+            position: 'absolute',
+            top: '61.7%',
+            left: '0%',
+            width: '23.4%',
+            height: '12.6%',
+            background: 'rgba(12, 10, 8, 0.72)',
+            zIndex: 10,
+          }}
+        >
+          {/* Portrait + Border + Faction Shield */}
+          <div
+            style={{
+              position: 'absolute',
+              left: '27%',
+              top: '10%',
+              height: '80%',
+              aspectRatio: '1 / 1',
+              background: "url('/img/icons/profile.png') center / contain no-repeat",
+              borderRadius: '50%',
+            }}
+          >
+            <img
+              src="/img/icons/icon_player_border.png"
+              alt=""
+              style={{ position: 'absolute', inset: '-10%', width: '120%', height: '120%', objectFit: 'contain' }}
+            />
+            <img
+              src={FACTION_ASSETS[me.faction].shield}
+              alt={FACTIONS[me.faction].name}
+              style={{ position: 'absolute', left: '-14%', bottom: '-4%', width: '48%', height: '48%', objectFit: 'contain' }}
+            />
+          </div>
+
+          {/* Hand Count */}
+          <div
+            style={{
+              position: 'absolute',
+              left: '52%',
+              top: '15%',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              fontSize: 'clamp(11px, 1.35cqw, 22px)',
+              fontWeight: 800,
+              color: '#f5d782',
+            }}
+          >
+            <img src="/img/icons/icon_card_count.png" alt="Cards" style={{ height: 'clamp(14px, 1.8cqw, 28px)' }} />
+            {me.hand.length}
+          </div>
+
+          {/* 2 Ruby Gems */}
+          <div style={{ position: 'absolute', left: '70%', top: '14%', display: 'flex', gap: 4 }}>
+            <img
+              src={me.gems >= 2 ? '/img/icons/icon_gem_on.png' : '/img/icons/icon_gem_off.png'}
+              alt="Gem"
+              style={{ height: 'clamp(15px, 2cqw, 30px)' }}
+            />
+            <img
+              src={me.gems >= 1 ? '/img/icons/icon_gem_on.png' : '/img/icons/icon_gem_off.png'}
+              alt="Gem"
+              style={{ height: 'clamp(15px, 2cqw, 30px)' }}
+            />
+          </div>
+
+          {/* Name & Faction */}
+          <div
+            className="font-display"
+            style={{
+              position: 'absolute',
+              left: '52%',
+              top: '56%',
+              width: '40%',
+              fontSize: 'clamp(10px, 1.05cqw, 17px)',
+              fontWeight: 700,
+              color: '#f5d782',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {me.name}
+          </div>
+          <div
+            style={{
+              position: 'absolute',
+              left: '52%',
+              top: '76%',
+              width: '40%',
+              fontSize: 'clamp(9px, 0.85cqw, 13px)',
+              color: '#c9b38c',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {FACTIONS[me.faction].name}
+          </div>
+
+          {/* Total Score Medal (aligned over board.jpg golden circle) */}
+          <div
+            style={{
+              position: 'absolute',
+              left: '93.8%',
+              top: '27%',
+              width: '14%',
+              aspectRatio: '1 / 1',
+              background: "url('/img/icons/score_total_me.png') center / contain no-repeat",
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontFamily: "'Arial Narrow', 'Inter', sans-serif",
+              fontWeight: 800,
+              fontSize: 'clamp(13px, 1.9cqw, 30px)',
+              color: '#111',
+              textShadow: '0 0 6px rgba(255,255,255,0.9)',
+            }}
+          >
+            {scores.me.total > scores.opponent.total && (
+              <img
+                src="/img/icons/icon_high_score.png"
+                alt="Leading"
+                style={{
+                  position: 'absolute',
+                  width: '185%',
+                  height: '185%',
+                  pointerEvents: 'none',
+                }}
+              />
+            )}
+            <span style={{ position: 'relative', zIndex: 2 }}>{scores.me.total}</span>
+          </div>
+
+          {me.passed && (
+            <div
+              className="font-display"
+              style={{
+                position: 'absolute',
+                left: '86%',
+                top: '-18%',
+                color: '#f5d782',
+                fontSize: 'clamp(10px, 1.15cqw, 18px)',
+                fontWeight: 700,
+                textShadow: '0 2px 6px #000',
+              }}
+            >
+              PASSED
+            </div>
+          )}
+        </div>
+
+        {/* My Leader Slot (Clickable!) */}
         <button
-          className="panel-wood"
           disabled={!canUseLeader}
           onClick={() => {
             setSelectedCardId(null);
             sendGameAction({ type: 'USE_LEADER' });
           }}
+          onMouseEnter={() => setHoveredLeaderId(me.leaderId)}
+          onMouseLeave={() => setHoveredLeaderId(null)}
           style={{
-            padding: '10px 12px',
-            textAlign: 'left',
+            position: 'absolute',
+            top: '77.5%',
+            left: '7.1%',
+            width: '5.5%',
+            height: '12.6%',
+            padding: 0,
+            border: canUseLeader ? '2px solid #fde047' : 'none',
+            borderRadius: 6,
+            background: 'transparent',
             cursor: canUseLeader ? 'pointer' : 'default',
-            borderColor: canUseLeader ? '#fde047' : 'var(--border-brass)',
-            opacity: me.leaderUsed || me.leaderDisabled ? 0.52 : 1,
+            boxShadow: canUseLeader ? '0 0 16px rgba(253, 224, 71, 0.7)' : '0 3px 10px rgba(0,0,0,0.85)',
+            zIndex: 10,
           }}
-          title={myLeader?.description}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
-            <span className="font-display" style={{ fontSize: '0.76rem', color: 'var(--gold-bright)', fontWeight: 700 }}>
-              <Sparkles size={12} style={{ display: 'inline', marginRight: 4 }} />
-              {myLeader?.name}
-            </span>
-            <span style={{ fontSize: '0.64rem', color: canUseLeader ? '#4ade80' : 'var(--text-muted)' }}>
-              {me.leaderDisabled ? 'DISABLED' : myLeader?.passive ? 'PASSIVE' : me.leaderUsed ? 'USED' : 'ACTIVATE'}
-            </span>
-          </div>
-          <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', lineHeight: 1.25 }}>
-            {myLeader?.title} — {myLeader?.description}
-          </div>
+          <img
+            src={getLeaderSmSrc(me.leaderId)}
+            alt={myLeader?.name}
+            draggable={false}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              borderRadius: 5,
+              opacity: me.leaderUsed || me.leaderDisabled ? 0.45 : 1,
+              filter: me.leaderUsed || me.leaderDisabled ? 'grayscale(0.75)' : 'none',
+            }}
+          />
+          {!me.leaderUsed && !me.leaderDisabled && (
+            <img
+              src="/img/icons/icon_leader_active.png"
+              alt="Ready"
+              style={{
+                position: 'absolute',
+                right: '-44%',
+                top: '32%',
+                width: '36%',
+                pointerEvents: 'none',
+              }}
+            />
+          )}
         </button>
-      </div>
 
-      {/* ===================== CENTER: 6 COMBAT ROWS + HAND TRAY ===================== */}
-      <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 6, minHeight: 0, minWidth: 0 }}>
-        {/* Status Banner */}
+        {/* Pass Round Button */}
+        <button
+          className="btn-gwent btn-gwent-primary"
+          disabled={!isMyTurn}
+          onClick={() => {
+            setSelectedCardId(null);
+            sendGameAction({ type: 'PASS' });
+          }}
+          style={{
+            position: 'absolute',
+            top: '81.2%',
+            left: '15.2%',
+            width: '7.4%',
+            height: '5.4%',
+            padding: 0,
+            fontSize: 'clamp(10px, 1.15cqw, 18px)',
+            zIndex: 12,
+          }}
+        >
+          Pass
+        </button>
+
+        {/* ===================== CENTER: 6 COMBAT ROWS ===================== */}
+        {renderCombatRow(true, 'siege', opponent.board.siege, scores.opponent.siege)}
+        {renderCombatRow(true, 'ranged', opponent.board.ranged, scores.opponent.ranged)}
+        {renderCombatRow(true, 'melee', opponent.board.melee, scores.opponent.melee)}
+
+        {renderCombatRow(false, 'melee', me.board.melee, scores.me.melee)}
+        {renderCombatRow(false, 'ranged', me.board.ranged, scores.me.ranged)}
+        {renderCombatRow(false, 'siege', me.board.siege, scores.me.siege)}
+
+        {/* ===================== BOTTOM GOLDEN HAND TRAY ===================== */}
         <div
           style={{
+            position: 'absolute',
+            top: '79.6%',
+            left: '30.2%',
+            width: '48.6%',
+            height: '11.4%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 15,
+            overflow: 'visible',
+          }}
+        >
+          <AnimatePresence>
+            {sortedHand.map((card, idx) => {
+              const overlap = sortedHand.length > 10 ? -16 : sortedHand.length > 8 ? -8 : 3;
+              return (
+                <div
+                  key={card.instanceId}
+                  style={{
+                    height: '96%',
+                    marginLeft: idx === 0 ? 0 : overlap,
+                    zIndex: selectedCardId === card.instanceId ? 40 : idx + 1,
+                  }}
+                >
+                  <GwentCard
+                    card={getCardDef(card.definitionId)}
+                    variant="hand"
+                    selected={selectedCardId === card.instanceId}
+                    disabled={!isMyTurn}
+                    onClick={() => handleHandCardClick(card)}
+                    onHover={setHoveredCard}
+                  />
+                </div>
+              );
+            })}
+          </AnimatePresence>
+        </div>
+
+        {/* Helpful Action Prompt at Bottom Center */}
+        <div
+          style={{
+            position: 'absolute',
+            bottom: '1.2%',
+            left: '30.2%',
+            width: '48.6%',
             textAlign: 'center',
-            padding: '4px 12px',
-            borderRadius: 4,
-            background: isMyTurn ? 'rgba(22, 101, 52, 0.35)' : 'rgba(20, 13, 8, 0.65)',
-            border: `1px solid ${isMyTurn ? 'rgba(74,222,128,0.45)' : 'rgba(197,155,67,0.2)'}`,
-            fontSize: '0.78rem',
-            color: isMyTurn ? '#bbf7d0' : 'var(--gold-bright)',
+            fontSize: 'clamp(10px, 0.95cqw, 14px)',
+            color: isMyTurn ? '#f5d782' : '#a89574',
+            textShadow: '0 2px 6px #000',
+            pointerEvents: 'none',
+            zIndex: 12,
           }}
         >
           {selectedDef
             ? selectedDef.ability === 'decoy'
-              ? 'Click a highlighted non-hero unit on your board to swap with Decoy.'
+              ? 'Click a highlighted non-hero unit on your board to swap with Decoy'
               : selectedDef.type === 'weather' || selectedDef.ability === 'scorch_board'
-                ? `Click ${selectedDef.name} again (or any row) to cast it.`
+                ? `Click ${selectedDef.name} again (or the Weather box / board) to play`
                 : selectedDef.ability === 'spy'
-                  ? `Click opponent's highlighted row to deploy spy ${selectedDef.name}.`
-                  : `Click a highlighted row to play ${selectedDef.name} (or click card again).`
+                  ? `Click opponent's highlighted row to deploy ${selectedDef.name}`
+                  : `Click a highlighted row to play ${selectedDef.name} (or click card again)`
             : gameView.opponentChoosing
-              ? `${opponent.name} is making a selection...`
+              ? `${opponent.name} is choosing...`
               : isMyTurn
-                ? 'Your turn — Select a card from your hand, use your Leader, or Pass.'
-                : `Waiting for ${opponent.name}...`}
+                ? `Round ${gameView.roundNumber} • Your Turn — Select a card, use your Leader, or Pass`
+                : `Round ${gameView.roundNumber} • Waiting for ${opponent.name}...`}
         </div>
 
-        {/* Opponent 3 Rows: Siege -> Ranged -> Melee */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {renderCombatRow(true, 'siege', opponent.board.siege, scores.opponent.siege)}
-          {renderCombatRow(true, 'ranged', opponent.board.ranged, scores.opponent.ranged)}
-          {renderCombatRow(true, 'melee', opponent.board.melee, scores.opponent.melee)}
-        </div>
+        {/* ===================== RIGHT PANEL: DISCARD PILES, DECK STACKS & CARD PREVIEW ===================== */}
 
-        {/* Gold Center Divider */}
-        <div
+        {/* Opponent Discard Pile */}
+        <button
+          onClick={() => setGraveyardModal({ title: `${opponent.name}'s Discard Pile`, cards: opponent.graveyard })}
           style={{
-            height: 3,
-            background: 'linear-gradient(90deg, transparent, #c59b43, #fde68a, #c59b43, transparent)',
-            borderRadius: 2,
+            position: 'absolute',
+            top: '6.8%',
+            left: '80.5%',
+            width: '5.5%',
+            height: '13.1%',
+            padding: 0,
+            border: 'none',
+            background: 'transparent',
+            cursor: opponent.graveyard.length > 0 ? 'pointer' : 'default',
+            zIndex: 10,
           }}
-        />
-
-        {/* Player 3 Rows: Melee -> Ranged -> Siege */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {renderCombatRow(false, 'melee', me.board.melee, scores.me.melee)}
-          {renderCombatRow(false, 'ranged', me.board.ranged, scores.me.ranged)}
-          {renderCombatRow(false, 'siege', me.board.siege, scores.me.siege)}
-        </div>
-
-        {/* Hand Tray */}
-        <div
-          className="panel-wood"
-          style={{
-            height: 124,
-            padding: '8px 12px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: sortedHand.length > 10 ? -6 : 6,
-            overflowX: 'auto',
-          }}
+          title={`Opponent Discard (${opponent.graveyard.length})`}
         >
-          <AnimatePresence>
-            {sortedHand.map((card) => (
-              <GwentCard
-                key={card.instanceId}
-                card={getCardDef(card.definitionId)}
-                size="hand"
-                selected={selectedCardId === card.instanceId}
-                disabled={!isMyTurn}
-                onClick={() => handleHandCardClick(card)}
-                onHover={setHoveredCard}
-              />
-            ))}
-          </AnimatePresence>
-          {sortedHand.length === 0 && (
-            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-              No cards remaining in hand
-            </span>
+          {opponent.graveyard.length > 0 && (
+            <GwentCard
+              card={getCardDef(opponent.graveyard[opponent.graveyard.length - 1]!.definitionId)}
+              variant="board"
+            />
           )}
-        </div>
-      </div>
-
-      {/* ===================== RIGHT SIDEBAR: DECKS, GRAVEYARDS, LOG/CHAT ===================== */}
-      <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 8, minHeight: 0 }}>
-        {/* Opponent Graveyard & Deck */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-          <button
-            className="panel-wood"
-            style={{ padding: '10px 6px', textAlign: 'center', cursor: 'pointer' }}
-            onClick={() => setGraveyardModal({ title: `${opponent.name}'s Discard Pile`, cards: opponent.graveyard })}
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 3,
+              right: 3,
+              padding: '1px 5px',
+              borderRadius: 3,
+              background: 'rgba(10, 8, 5, 0.86)',
+              color: '#f5d782',
+              fontSize: 'clamp(9px, 0.9cqw, 14px)',
+              fontWeight: 700,
+            }}
           >
-            <Skull size={18} color="#9ca3af" style={{ marginBottom: 4 }} />
-            <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Discard</div>
-            <strong style={{ color: 'var(--gold-bright)' }}>{opponent.graveyard.length}</strong>
-          </button>
-          <div className="panel-wood" style={{ padding: '10px 6px', textAlign: 'center' }}>
-            <FactionCrest faction={opponent.faction} size={22} />
-            <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Deck</div>
-            <strong style={{ color: 'var(--gold-bright)' }}>{opponent.deckCount}</strong>
+            {opponent.graveyard.length}
+          </div>
+        </button>
+
+        {/* Opponent Deck Stack */}
+        <div
+          style={{
+            position: 'absolute',
+            top: '6.8%',
+            left: '89.7%',
+            width: '5.5%',
+            height: '13.1%',
+            zIndex: 10,
+          }}
+          title={`Opponent Deck (${opponent.deckCount})`}
+        >
+          {opponent.deckCount > 0 && (
+            <img
+              src={FACTION_ASSETS[opponent.faction].back}
+              alt="Opponent Deck"
+              draggable={false}
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                borderRadius: 5,
+                boxShadow: '-3px -3px 0 rgba(0,0,0,0.6), 0 4px 12px rgba(0,0,0,0.85)',
+              }}
+            />
+          )}
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '8%',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              padding: '1px 8px',
+              borderRadius: 3,
+              background: 'rgba(10, 8, 5, 0.88)',
+              color: '#f5d782',
+              fontSize: 'clamp(10px, 1.05cqw, 16px)',
+              fontWeight: 800,
+            }}
+          >
+            {opponent.deckCount}
           </div>
         </div>
 
-        {/* Hovered Card Inspector OR Battle Log / Chat */}
-        <div className="panel-wood" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: 10 }}>
-          {hoveredCard ? (
-            <div style={{ margin: 'auto', display: 'flex', justifyContent: 'center' }}>
-              <GwentCard card={hoveredCard} size="inspect" />
-            </div>
-          ) : (
-            <>
-              <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                <button
-                  className={`btn-gwent ${rightTab === 'log' ? 'btn-gwent-primary' : ''}`}
-                  style={{ flex: 1, padding: '5px 6px', fontSize: '0.68rem' }}
-                  onClick={() => setRightTab('log')}
+        {/* High-Res Official Witcher 3 Card Preview on Right Side (Hover / Selected) */}
+        <AnimatePresence>
+          {(previewCard || previewLeader) && (
+            <motion.div
+              key={previewCard?.id ?? previewLeader?.id}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.14 }}
+              style={{
+                position: 'absolute',
+                top: '21.8%',
+                left: '80.5%',
+                width: '15.8%',
+                pointerEvents: 'none',
+                zIndex: 35,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <img
+                src={previewCard ? getCardLgSrc(previewCard.id) : getLeaderLgSrc(previewLeader!.id)}
+                alt={previewCard?.name ?? previewLeader?.name}
+                style={{
+                  width: '100%',
+                  aspectRatio: '410 / 775',
+                  objectFit: 'cover',
+                  borderRadius: 10,
+                  boxShadow: '0 10px 30px rgba(0,0,0,0.92), 0 0 1px rgba(255,215,100,0.45)',
+                }}
+              />
+              {(previewAbility || previewLeader) && (
+                <div
+                  style={{
+                    width: '115%',
+                    padding: '6px 10px',
+                    background: 'rgba(12, 10, 8, 0.94)',
+                    borderTop: '1px solid rgba(218, 165, 32, 0.45)',
+                    borderBottom: '1px solid rgba(218, 165, 32, 0.45)',
+                    textAlign: 'center',
+                  }}
                 >
-                  <ScrollText size={12} /> Log
-                </button>
-                {!isAiMatch && (
-                  <button
-                    className={`btn-gwent ${rightTab === 'chat' ? 'btn-gwent-primary' : ''}`}
-                    style={{ flex: 1, padding: '5px 6px', fontSize: '0.68rem' }}
-                    onClick={() => setRightTab('chat')}
+                  <div
+                    className="font-display"
+                    style={{
+                      fontSize: 'clamp(9px, 0.85cqw, 13px)',
+                      color: '#f5d782',
+                      fontWeight: 700,
+                      marginBottom: 2,
+                    }}
                   >
-                    <MessageSquare size={12} /> Chat ({chat.length})
+                    {previewAbility ? previewAbility.title : `${previewLeader!.name} — ${previewLeader!.title}`}
+                  </div>
+                  <div style={{ fontSize: 'clamp(8px, 0.75cqw, 12px)', color: '#d6c3a1', lineHeight: 1.3 }}>
+                    {previewAbility ? previewAbility.text : previewLeader!.description}
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* My Discard Pile */}
+        <button
+          onClick={() => setGraveyardModal({ title: 'Your Discard Pile', cards: me.graveyard })}
+          style={{
+            position: 'absolute',
+            top: '76.5%',
+            left: '80.5%',
+            width: '5.5%',
+            height: '13.1%',
+            padding: 0,
+            border: 'none',
+            background: 'transparent',
+            cursor: me.graveyard.length > 0 ? 'pointer' : 'default',
+            zIndex: 10,
+          }}
+          title={`Your Discard (${me.graveyard.length})`}
+        >
+          {me.graveyard.length > 0 && (
+            <GwentCard
+              card={getCardDef(me.graveyard[me.graveyard.length - 1]!.definitionId)}
+              variant="board"
+            />
+          )}
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 3,
+              right: 3,
+              padding: '1px 5px',
+              borderRadius: 3,
+              background: 'rgba(10, 8, 5, 0.86)',
+              color: '#f5d782',
+              fontSize: 'clamp(9px, 0.9cqw, 14px)',
+              fontWeight: 700,
+            }}
+          >
+            {me.graveyard.length}
+          </div>
+        </button>
+
+        {/* My Deck Stack */}
+        <div
+          style={{
+            position: 'absolute',
+            top: '76.5%',
+            left: '89.7%',
+            width: '5.5%',
+            height: '13.1%',
+            zIndex: 10,
+          }}
+          title={`Your Deck (${me.deck.length})`}
+        >
+          {me.deck.length > 0 && (
+            <img
+              src={FACTION_ASSETS[me.faction].back}
+              alt="Your Deck"
+              draggable={false}
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                borderRadius: 5,
+                boxShadow: '-3px -3px 0 rgba(0,0,0,0.6), 0 4px 12px rgba(0,0,0,0.85)',
+              }}
+            />
+          )}
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '8%',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              padding: '1px 8px',
+              borderRadius: 3,
+              background: 'rgba(10, 8, 5, 0.88)',
+              color: '#f5d782',
+              fontSize: 'clamp(10px, 1.05cqw, 16px)',
+              fontWeight: 800,
+            }}
+          >
+            {me.deck.length}
+          </div>
+        </div>
+
+        {/* ===================== AUTHENTIC WITCHER 3 CENTER BANNER ===================== */}
+        <AnimatePresence>
+          {banner && (
+            <motion.div
+              key={banner.id}
+              initial={{ opacity: 0, scaleY: 0.7 }}
+              animate={{ opacity: 1, scaleY: 1 }}
+              exit={{ opacity: 0, scaleY: 0.7 }}
+              transition={{ duration: 0.22 }}
+              style={{
+                position: 'absolute',
+                top: '42%',
+                left: 0,
+                width: '100%',
+                height: '15%',
+                background: 'linear-gradient(90deg, transparent 0%, rgba(8,6,4,0.94) 18%, rgba(8,6,4,0.94) 82%, transparent 100%)',
+                borderTop: '1px solid rgba(218, 165, 32, 0.45)',
+                borderBottom: '1px solid rgba(218, 165, 32, 0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 20,
+                pointerEvents: 'none',
+                zIndex: 75,
+              }}
+            >
+              <img
+                src={banner.icon}
+                alt=""
+                style={{ height: '165%', objectFit: 'contain', filter: 'drop-shadow(0 4px 14px rgba(0,0,0,0.9))' }}
+              />
+              <div
+                className="font-display"
+                style={{
+                  fontSize: 'clamp(16px, 2.1cqw, 36px)',
+                  fontWeight: 700,
+                  color: '#f0cf7b',
+                  letterSpacing: '0.06em',
+                  textShadow: '0 2px 10px #000',
+                }}
+              >
+                {banner.text}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* ===================== FLOATING LOG / CHAT DRAWER ===================== */}
+        <AnimatePresence>
+          {drawerOpen && (
+            <motion.div
+              initial={{ opacity: 0, x: -24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -24 }}
+              className="panel-wood"
+              style={{
+                position: 'absolute',
+                top: '7%',
+                left: '1%',
+                width: 280,
+                height: '58%',
+                zIndex: 60,
+                padding: 12,
+                display: 'flex',
+                flexDirection: 'column',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    className={`btn-gwent ${drawerTab === 'log' ? 'btn-gwent-primary' : ''}`}
+                    style={{ padding: '4px 10px', fontSize: '0.7rem' }}
+                    onClick={() => setDrawerTab('log')}
+                  >
+                    Battle Log
                   </button>
-                )}
+                  {!isAiMatch && (
+                    <button
+                      className={`btn-gwent ${drawerTab === 'chat' ? 'btn-gwent-primary' : ''}`}
+                      style={{ padding: '4px 10px', fontSize: '0.7rem' }}
+                      onClick={() => setDrawerTab('chat')}
+                    >
+                      Chat ({chat.length})
+                    </button>
+                  )}
+                </div>
+                <button className="btn-gwent" style={{ padding: 4 }} onClick={() => setDrawerOpen(false)}>
+                  <X size={13} />
+                </button>
               </div>
 
-              {rightTab === 'log' ? (
+              {drawerTab === 'log' ? (
                 <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5 }}>
                   {[...gameView.log].reverse().map((entry) => (
                     <div
                       key={entry.id}
                       style={{
-                        fontSize: '0.73rem',
-                        lineHeight: 1.32,
+                        fontSize: '0.75rem',
+                        lineHeight: 1.35,
                         color: entry.playerId === me.id ? '#fde68a' : 'var(--text-muted)',
-                        borderBottom: '1px solid rgba(255,255,255,0.04)',
+                        borderBottom: '1px solid rgba(255,255,255,0.06)',
                         paddingBottom: 4,
                       }}
                     >
@@ -777,9 +1392,9 @@ export const GameBoard: React.FC = () => {
                 </div>
               ) : (
                 <>
-                  <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 6 }}>
+                  <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
                     {chat.map((m) => (
-                      <div key={m.id} style={{ fontSize: '0.76rem', lineHeight: 1.3 }}>
+                      <div key={m.id} style={{ fontSize: '0.78rem', lineHeight: 1.35 }}>
                         <strong style={{ color: m.senderId === me.id ? '#fde047' : '#93c5fd' }}>
                           {m.senderName}:
                         </strong>{' '}
@@ -787,127 +1402,124 @@ export const GameBoard: React.FC = () => {
                       </div>
                     ))}
                   </div>
-                  <form onSubmit={handleSendChat} style={{ display: 'flex', gap: 4 }}>
+                  <form onSubmit={handleSendChat} style={{ display: 'flex', gap: 6 }}>
                     <input
                       className="input-gwent"
-                      style={{ flex: 1, padding: '5px 8px', fontSize: '0.76rem', minWidth: 0 }}
+                      style={{ flex: 1, padding: '6px 8px', fontSize: '0.78rem', minWidth: 0 }}
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
-                      placeholder="Chat..."
+                      placeholder="Type message..."
                       maxLength={200}
                     />
-                    <button type="submit" className="btn-gwent" style={{ padding: '5px 8px' }}>
+                    <button type="submit" className="btn-gwent" style={{ padding: '6px 9px' }}>
                       <Send size={13} />
                     </button>
                   </form>
                 </>
               )}
-            </>
+            </motion.div>
           )}
-        </div>
+        </AnimatePresence>
 
-        {/* My Graveyard & Deck */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-          <button
-            className="panel-wood"
-            style={{ padding: '10px 6px', textAlign: 'center', cursor: 'pointer' }}
-            onClick={() => setGraveyardModal({ title: 'Your Discard Pile', cards: me.graveyard })}
+        {/* ===================== MODALS: COIN FLIP, MULLIGAN, MEDIC, GRAVEYARD, END SCREEN ===================== */}
+
+        {/* 1. Scoia'tael Initiative Modal */}
+        {phase === 'coin_flip_choice' && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: 'rgba(6, 4, 3, 0.88)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 80,
+            }}
           >
-            <Skull size={18} color="#9ca3af" style={{ marginBottom: 4 }} />
-            <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Discard</div>
-            <strong style={{ color: 'var(--gold-bright)' }}>{me.graveyard.length}</strong>
-          </button>
-          <div className="panel-wood" style={{ padding: '10px 6px', textAlign: 'center' }}>
-            <FactionCrest faction={me.faction} size={22} />
-            <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Deck</div>
-            <strong style={{ color: 'var(--gold-bright)' }}>{me.deck.length}</strong>
-          </div>
-        </div>
-      </div>
-
-      {/* ===================== OVERLAYS & MODALS ===================== */}
-
-      {/* 1. Scoia'tael Coin Flip Choice */}
-      {phase === 'coin_flip_choice' && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(8,5,3,0.84)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 50,
-          }}
-        >
-          <div className="panel-wood" style={{ padding: '26px 32px', textAlign: 'center', maxWidth: 440 }}>
-            <h2 className="font-display" style={{ color: 'var(--gold-bright)', marginBottom: 10 }}>
-              Scoia&apos;tael Initiative
-            </h2>
-            {gameView.coinFlipChooserId === me.id ? (
-              <>
-                <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginBottom: 18 }}>
-                  Your faction perk lets you decide who takes the first turn!
+            <div className="panel-wood" style={{ padding: '28px 36px', textAlign: 'center', maxWidth: 460 }}>
+              <img src="/img/icons/notif_scoiatael.png" alt="" style={{ height: 84, marginBottom: 10 }} />
+              <h2 className="font-display" style={{ color: 'var(--gold-bright)', marginBottom: 10 }}>
+                Scoia&apos;tael Faction Perk
+              </h2>
+              {gameView.coinFlipChooserId === me.id ? (
+                <>
+                  <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginBottom: 20 }}>
+                    You may choose who takes the first turn in this match.
+                  </p>
+                  <div style={{ display: 'flex', gap: 12 }}>
+                    <button
+                      className="btn-gwent btn-gwent-primary"
+                      style={{ flex: 1 }}
+                      onClick={() => sendGameAction({ type: 'CHOOSE_FIRST_PLAYER', firstPlayerId: me.id })}
+                    >
+                      I Go First
+                    </button>
+                    <button
+                      className="btn-gwent"
+                      style={{ flex: 1 }}
+                      onClick={() => sendGameAction({ type: 'CHOOSE_FIRST_PLAYER', firstPlayerId: opponent.id })}
+                    >
+                      Opponent Goes First
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p style={{ fontSize: '0.92rem', color: 'var(--text-muted)' }}>
+                  {opponent.name} is choosing who goes first...
                 </p>
-                <div style={{ display: 'flex', gap: 12 }}>
-                  <button
-                    className="btn-gwent btn-gwent-primary"
-                    style={{ flex: 1 }}
-                    onClick={() => sendGameAction({ type: 'CHOOSE_FIRST_PLAYER', firstPlayerId: me.id })}
-                  >
-                    I Go First
-                  </button>
-                  <button
-                    className="btn-gwent"
-                    style={{ flex: 1 }}
-                    onClick={() => sendGameAction({ type: 'CHOOSE_FIRST_PLAYER', firstPlayerId: opponent.id })}
-                  >
-                    Opponent Goes First
-                  </button>
-                </div>
-              </>
-            ) : (
-              <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                {opponent.name} is choosing who goes first...
-              </p>
-            )}
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* 2. Mulligan / Redraw Overlay */}
-      {phase === 'mulligan' && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(8,5,3,0.88)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 24,
-            zIndex: 50,
-          }}
-        >
-          <div className="panel-wood" style={{ padding: '24px 28px', maxWidth: 960, width: '95vw', textAlign: 'center' }}>
-            <h2 className="font-display" style={{ color: 'var(--gold-bright)', fontSize: '1.35rem', marginBottom: 6 }}>
+        {/* 2. Pre-Game Mulligan Overlay (Authentic Large Witcher 3 Cards!) */}
+        {phase === 'mulligan' && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: 'rgba(6, 5, 4, 0.91)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '24px 32px',
+              zIndex: 80,
+            }}
+          >
+            <h2
+              className="font-display"
+              style={{
+                color: '#f0cf7b',
+                fontSize: 'clamp(18px, 1.9cqw, 30px)',
+                marginBottom: 6,
+                textShadow: '0 2px 10px #000',
+              }}
+            >
               {me.mulliganDone
                 ? `Waiting for ${opponent.name} to finish redrawing...`
-                : `Redraw Up to ${me.mulliganRemaining} Card${me.mulliganRemaining === 1 ? '' : 's'}`}
+                : `Choose a card to redraw (${me.mulliganRemaining} remaining)`}
             </h2>
-            <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBottom: 18 }}>
+            <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBottom: 18 }}>
               {me.mulliganDone
-                ? 'Your starting hand is locked in.'
-                : 'Click any card in your hand to swap it for a random card from your deck.'}
+                ? 'Your starting hand is ready.'
+                : 'Click any card to swap it back into your deck for a new draw.'}
             </p>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginBottom: 20 }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(5, minmax(0, 145px))',
+                gap: 12,
+                maxWidth: '90%',
+                marginBottom: 20,
+              }}
+            >
               {sortedHand.map((card) => (
                 <GwentCard
                   key={card.instanceId}
                   card={getCardDef(card.definitionId)}
-                  size="deck"
+                  variant="deck"
                   disabled={me.mulliganDone || me.mulliganRemaining <= 0}
                   onClick={() => sendGameAction({ type: 'MULLIGAN_CARD', cardInstanceId: card.instanceId })}
                 />
@@ -917,41 +1529,52 @@ export const GameBoard: React.FC = () => {
             {!me.mulliganDone && (
               <button
                 className="btn-gwent btn-gwent-primary"
-                style={{ padding: '12px 28px' }}
+                style={{ padding: '12px 32px', fontSize: '0.92rem' }}
                 onClick={() => sendGameAction({ type: 'FINISH_MULLIGAN' })}
               >
                 Finish Redrawing &amp; Begin Battle
               </button>
             )}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* 3. Pending Choice Modal (Medic / Leader graveyard / Weather pick) */}
-      {pendingChoice && pendingChoice.type !== 'decoy_target' && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(8,5,3,0.85)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 55,
-          }}
-        >
-          <div className="panel-wood" style={{ padding: 24, maxWidth: 820, width: '92vw', textAlign: 'center' }}>
-            <h2 className="font-display" style={{ color: 'var(--gold-bright)', marginBottom: 14 }}>
+        {/* 3. Pending Choice Modal (Medic / Emhyr / Eredin) */}
+        {pendingChoice && pendingChoice.type !== 'decoy_target' && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: 'rgba(6, 5, 4, 0.9)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 24,
+              zIndex: 82,
+            }}
+          >
+            <h2 className="font-display" style={{ color: '#f0cf7b', marginBottom: 16 }}>
               {pendingChoice.prompt}
             </h2>
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12, maxHeight: '60vh', overflowY: 'auto', padding: 6 }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 150px))',
+                justifyContent: 'center',
+                gap: 14,
+                maxWidth: '88%',
+                maxHeight: '68%',
+                overflowY: 'auto',
+                padding: 8,
+              }}
+            >
               {(pendingChoice.candidates ?? []).map((cand) => {
                 const def = getCardDef(cand.definitionId);
                 return (
                   <GwentCard
                     key={cand.instanceId}
                     card={def}
-                    size="deck"
+                    variant="deck"
                     onClick={() =>
                       sendGameAction({
                         type: 'RESOLVE_CHOICE',
@@ -966,207 +1589,232 @@ export const GameBoard: React.FC = () => {
             {pendingChoice.type === 'medic_revive' && (
               <button
                 className="btn-gwent"
-                style={{ marginTop: 14 }}
+                style={{ marginTop: 16 }}
                 onClick={() => sendGameAction({ type: 'RESOLVE_CHOICE', skip: true })}
               >
                 Skip Revival
               </button>
             )}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* 4. Emhyr Emperor Revealed Cards Banner */}
-      {me.revealedOpponentCards && me.revealedOpponentCards.length > 0 && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: 140,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 45,
-          }}
-        >
-          <div className="panel-wood" style={{ padding: '12px 16px', textAlign: 'center', borderColor: '#fde047' }}>
-            <div className="font-display" style={{ fontSize: '0.76rem', color: 'var(--gold-bright)', marginBottom: 8 }}>
-              REVEALED FROM {opponent.name.toUpperCase()}&apos;S HAND
-            </div>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
-              {me.revealedOpponentCards.map((c) => (
-                <GwentCard key={c.instanceId} card={getCardDef(c.definitionId)} size="hand" />
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 5. Graveyard Modal */}
-      {graveyardModal && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(8,5,3,0.82)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 60,
-          }}
-          onClick={() => setGraveyardModal(null)}
-        >
+        {/* 4. Emhyr Emperor Revealed Cards */}
+        {me.revealedOpponentCards && me.revealedOpponentCards.length > 0 && (
           <div
-            className="panel-wood"
-            style={{ padding: 22, maxWidth: 780, width: '90vw' }}
-            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'absolute',
+              bottom: '16%',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 55,
+            }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <h3 className="font-display" style={{ color: 'var(--gold-bright)' }}>{graveyardModal.title}</h3>
-              <button className="btn-gwent" style={{ padding: 6 }} onClick={() => setGraveyardModal(null)}>
-                <X size={16} />
-              </button>
-            </div>
-            {graveyardModal.cards.length === 0 ? (
-              <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 24 }}>Discard pile is empty.</div>
-            ) : (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, maxHeight: '60vh', overflowY: 'auto' }}>
-                {graveyardModal.cards.map((c) => (
-                  <GwentCard key={c.instanceId} card={getCardDef(c.definitionId)} size="deck" />
+            <div className="panel-wood" style={{ padding: '12px 16px', textAlign: 'center', borderColor: '#fde047' }}>
+              <div className="font-display" style={{ fontSize: '0.78rem', color: '#f0cf7b', marginBottom: 8 }}>
+                REVEALED FROM {opponent.name.toUpperCase()}&apos;S HAND
+              </div>
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+                {me.revealedOpponentCards.map((c) => (
+                  <div key={c.instanceId} style={{ width: 95 }}>
+                    <GwentCard card={getCardDef(c.definitionId)} variant="deck" />
+                  </div>
                 ))}
               </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* 6. Confirm Forfeit Modal */}
-      {confirmForfeit && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(8,5,3,0.82)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 65,
-          }}
-        >
-          <div className="panel-wood" style={{ padding: 24, maxWidth: 380, textAlign: 'center' }}>
-            <h3 className="font-display" style={{ color: 'var(--gold-bright)', marginBottom: 8 }}>Forfeit Match?</h3>
-            <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBottom: 18 }}>
-              You will immediately concede this game to {opponent.name}.
-            </p>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button className="btn-gwent" style={{ flex: 1 }} onClick={() => setConfirmForfeit(false)}>
-                Cancel
-              </button>
-              <button
-                className="btn-gwent btn-gwent-danger"
-                style={{ flex: 1 }}
-                onClick={() => {
-                  setConfirmForfeit(false);
-                  sendGameAction({ type: 'FORFEIT' });
-                }}
-              >
-                Forfeit
-              </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* 7. Match Over Victory / Defeat Modal */}
-      {phase === 'game_over' && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(8,5,3,0.88)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 70,
-          }}
-        >
-          <div className="panel-wood" style={{ padding: '28px 34px', maxWidth: 500, width: '92vw', textAlign: 'center', borderColor: '#fde047' }}>
-            <Trophy
-              size={52}
-              color={gameView.winnerId === me.id ? '#fde047' : '#9ca3af'}
-              style={{ marginBottom: 10 }}
+        {/* 5. Graveyard Inspector Modal */}
+        {graveyardModal && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: 'rgba(6, 5, 4, 0.88)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 85,
+            }}
+            onClick={() => setGraveyardModal(null)}
+          >
+            <div
+              className="panel-wood"
+              style={{ padding: 22, maxWidth: '82%', maxHeight: '82%', display: 'flex', flexDirection: 'column' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                <h3 className="font-display" style={{ color: '#f0cf7b' }}>{graveyardModal.title}</h3>
+                <button className="btn-gwent" style={{ padding: 6 }} onClick={() => setGraveyardModal(null)}>
+                  <X size={15} />
+                </button>
+              </div>
+              {graveyardModal.cards.length === 0 ? (
+                <div style={{ padding: 28, color: 'var(--text-muted)', textAlign: 'center' }}>Discard pile is empty.</div>
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(125px, 1fr))',
+                    gap: 12,
+                    overflowY: 'auto',
+                    padding: 4,
+                  }}
+                >
+                  {graveyardModal.cards.map((c) => (
+                    <GwentCard key={c.instanceId} card={getCardDef(c.definitionId)} variant="deck" />
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 6. Confirm Forfeit Modal */}
+        {confirmForfeit && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: 'rgba(6, 5, 4, 0.86)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 90,
+            }}
+          >
+            <div className="panel-wood" style={{ padding: 26, maxWidth: 380, textAlign: 'center' }}>
+              <h3 className="font-display" style={{ color: '#f0cf7b', marginBottom: 8 }}>Forfeit Match?</h3>
+              <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBottom: 18 }}>
+                You will immediately concede this match to {opponent.name}.
+              </p>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button className="btn-gwent" style={{ flex: 1 }} onClick={() => setConfirmForfeit(false)}>
+                  Cancel
+                </button>
+                <button
+                  className="btn-gwent btn-gwent-danger"
+                  style={{ flex: 1 }}
+                  onClick={() => {
+                    setConfirmForfeit(false);
+                    sendGameAction({ type: 'FORFEIT' });
+                  }}
+                >
+                  Forfeit
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 7. Authentic Witcher 3 End Screen (end_win.png / end_lose.png / end_draw.png) */}
+        {phase === 'game_over' && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: 'rgba(8, 7, 6, 0.94)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 24,
+              zIndex: 95,
+            }}
+          >
+            <img
+              src={
+                gameView.winnerId === me.id
+                  ? '/img/icons/end_win.png'
+                  : gameView.winnerId === null
+                    ? '/img/icons/end_draw.png'
+                    : '/img/icons/end_lose.png'
+              }
+              alt="Match Result"
+              style={{ height: '34%', objectFit: 'contain', marginBottom: 16 }}
             />
-            <h2
-              className="font-display"
+
+            {/* Round-by-Round Table */}
+            <div
               style={{
-                fontSize: '2rem',
-                color: gameView.winnerId === me.id ? '#fde047' : gameView.winnerId === null ? '#e5e7eb' : '#f87171',
-                marginBottom: 8,
+                width: 'min(540px, 85%)',
+                borderTop: '1px solid rgba(218, 165, 32, 0.35)',
+                borderBottom: '1px solid rgba(218, 165, 32, 0.35)',
+                marginBottom: 22,
               }}
             >
-              {gameView.winnerId === me.id
-                ? 'VICTORY!'
-                : gameView.winnerId === null
-                  ? 'DRAW'
-                  : 'DEFEAT'}
-            </h2>
-
-            {/* Round History Table */}
-            <div style={{ margin: '18px 0', border: '1px solid var(--border-brass)', borderRadius: 4, overflow: 'hidden' }}>
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: '1fr 80px 80px',
-                  padding: '8px 12px',
-                  background: 'rgba(184,139,50,0.18)',
-                  fontSize: '0.76rem',
-                  fontWeight: 700,
-                  color: 'var(--gold-bright)',
+                  gridTemplateColumns: '1.2fr repeat(3, 1fr)',
+                  padding: '8px 14px',
+                  fontSize: '0.8rem',
+                  color: '#8e806b',
+                  textAlign: 'center',
                 }}
               >
-                <span style={{ textAlign: 'left' }}>Round</span>
-                <span>{me.name}</span>
-                <span>{opponent.name}</span>
+                <span />
+                <span>Round 1</span>
+                <span>Round 2</span>
+                <span>Round 3</span>
               </div>
-              {gameView.roundHistory.map((r) => (
+              {[
+                { label: me.name, id: me.id },
+                { label: opponent.name, id: opponent.id },
+              ].map((row) => (
                 <div
-                  key={r.roundNumber}
+                  key={row.id}
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: '1fr 80px 80px',
-                    padding: '7px 12px',
-                    fontSize: '0.84rem',
+                    gridTemplateColumns: '1.2fr repeat(3, 1fr)',
+                    padding: '9px 14px',
+                    alignItems: 'center',
+                    textAlign: 'center',
                     borderTop: '1px solid rgba(255,255,255,0.06)',
                   }}
                 >
-                  <span style={{ textAlign: 'left', color: 'var(--text-muted)' }}>Round {r.roundNumber}</span>
-                  <strong style={{ color: r.winnerId === me.id ? '#4ade80' : 'var(--text-light)' }}>
-                    {r.scores[me.id] ?? 0}
-                  </strong>
-                  <strong style={{ color: r.winnerId === opponent.id ? '#4ade80' : 'var(--text-light)' }}>
-                    {r.scores[opponent.id] ?? 0}
-                  </strong>
+                  <span className="font-display" style={{ textAlign: 'right', paddingRight: 16, color: '#e6a832', fontSize: '0.92rem' }}>
+                    {row.label}
+                  </span>
+                  {[0, 1, 2].map((idx) => {
+                    const r = gameView.roundHistory[idx];
+                    const val = r ? (r.scores[row.id] ?? 0) : '—';
+                    const won = r?.winnerId === row.id;
+                    return (
+                      <strong
+                        key={idx}
+                        style={{
+                          fontSize: '1.2rem',
+                          color: won ? '#f0cf7b' : '#b8b0a2',
+                        }}
+                      >
+                        {val}
+                      </strong>
+                    );
+                  })}
                 </div>
               ))}
             </div>
 
             {rematchOfferedBy && (
-              <div style={{ fontSize: '0.84rem', color: '#4ade80', marginBottom: 12 }}>
-                {rematchOfferedBy} wants a rematch!
+              <div style={{ color: '#4ade80', fontSize: '0.9rem', marginBottom: 12 }}>
+                {rematchOfferedBy} offered a rematch!
               </div>
             )}
 
-            <div style={{ display: 'flex', gap: 12 }}>
-              <button className="btn-gwent btn-gwent-primary" style={{ flex: 1 }} onClick={requestRematch}>
-                <RotateCcw size={16} /> Rematch
+            <div style={{ display: 'flex', gap: 14 }}>
+              <button className="btn-gwent btn-gwent-primary" style={{ padding: '12px 26px' }} onClick={requestRematch}>
+                <RotateCcw size={16} /> Play Again
               </button>
-              <button className="btn-gwent" style={{ flex: 1 }} onClick={exitMatchToMenu}>
+              <button className="btn-gwent" style={{ padding: '12px 26px' }} onClick={exitMatchToMenu}>
                 Main Menu
               </button>
             </div>
-          </div>
-        </motion.div>
-      )}
+          </motion.div>
+        )}
+      </div>
     </div>
   );
 };

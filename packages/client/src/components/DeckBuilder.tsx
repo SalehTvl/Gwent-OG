@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, RotateCcw, Shield, Sparkles, Swords } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import {
   FACTION_LIST,
   FACTIONS,
@@ -13,8 +13,10 @@ import {
 } from '@gwent/shared';
 import type { CardDefinition } from '@gwent/shared';
 import { useGameStore } from '../store/useGameStore';
+import { getLeaderLgSrc } from '../assets/cardAssets';
 import { FactionCrest } from './FactionCrest';
 import { GwentCard } from './GwentCard';
+import { soundManager } from '../audio/soundManager';
 
 type FilterTab = 'all' | 'melee' | 'ranged' | 'siege' | 'hero' | 'special';
 
@@ -22,7 +24,6 @@ export const DeckBuilder: React.FC = () => {
   const { activeFaction, decks, setActiveFaction, updateDeck, resetDeck, setScreen, lobby } =
     useGameStore();
   const [filter, setFilter] = useState<FilterTab>('all');
-  const [inspectedCard, setInspectedCard] = useState<CardDefinition | null>(null);
   const [showLeaderModal, setShowLeaderModal] = useState(false);
 
   const deck = decks[activeFaction];
@@ -63,6 +64,7 @@ export const DeckBuilder: React.FC = () => {
   }, [deckCounts, filter]);
 
   const cycleFaction = (dir: -1 | 1) => {
+    soundManager.playSfx('ui_card');
     const idx = FACTION_LIST.findIndex((f) => f.id === activeFaction);
     const next = FACTION_LIST[(idx + dir + FACTION_LIST.length) % FACTION_LIST.length]!;
     setActiveFaction(next.id);
@@ -72,6 +74,7 @@ export const DeckBuilder: React.FC = () => {
     const current = deckCounts[def.id] ?? 0;
     if (current >= def.maxCopies) return;
     if (def.type !== 'unit' && validation.specialCount >= MAX_SPECIAL_CARDS) return;
+    soundManager.playSfx('ui_card_bank');
     updateDeck(activeFaction, {
       ...deck,
       cardIds: [...deck.cardIds, def.id],
@@ -81,6 +84,7 @@ export const DeckBuilder: React.FC = () => {
   const removeCardFromDeck = (defId: string) => {
     const idx = deck.cardIds.indexOf(defId);
     if (idx === -1) return;
+    soundManager.playSfx('ui_card_bank');
     const nextIds = [...deck.cardIds];
     nextIds.splice(idx, 1);
     updateDeck(activeFaction, {
@@ -90,39 +94,40 @@ export const DeckBuilder: React.FC = () => {
   };
 
   const selectLeader = (leaderId: string) => {
+    soundManager.playSfx('ui_card_bank');
     updateDeck(activeFaction, { ...deck, leaderId });
     setShowLeaderModal(false);
   };
 
   const filterButtons: Array<{ id: FilterTab; label: string }> = [
     { id: 'all', label: 'All' },
-    { id: 'melee', label: 'Melee' },
+    { id: 'melee', label: 'Close Combat' },
     { id: 'ranged', label: 'Ranged' },
     { id: 'siege', label: 'Siege' },
     { id: 'hero', label: 'Heroes' },
-    { id: 'special', label: 'Specials' },
+    { id: 'special', label: 'Special' },
   ];
 
   return (
     <div
-      className="gwent-tabletop"
+      className="gwent-tavern-bg"
       style={{
         height: '100%',
         width: '100%',
         display: 'flex',
         flexDirection: 'column',
-        padding: '16px 24px',
+        padding: '16px 28px',
         overflow: 'hidden',
       }}
     >
-      {/* Top Faction Selector Header (matches Witcher 3 deck.png) */}
+      {/* Top Faction Switcher Header */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: '180px 1fr 180px',
+          gridTemplateColumns: '190px 1fr 190px',
           alignItems: 'center',
-          marginBottom: 14,
-          paddingBottom: 12,
+          marginBottom: 12,
+          paddingBottom: 10,
           borderBottom: '1px solid var(--border-brass)',
         }}
       >
@@ -140,12 +145,12 @@ export const DeckBuilder: React.FC = () => {
               <ChevronLeft size={18} />
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <FactionCrest faction={activeFaction} size={42} />
+              <FactionCrest faction={activeFaction} size={46} />
               <div style={{ textAlign: 'left' }}>
-                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.14em' }}>
+                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.16em' }}>
                   Chosen Faction
                 </div>
-                <div className="font-display" style={{ fontSize: '1.45rem', color: 'var(--gold-bright)', fontWeight: 700 }}>
+                <div className="font-display" style={{ fontSize: '1.5rem', color: 'var(--gold-bright)', fontWeight: 700 }}>
                   {factionInfo.name}
                 </div>
               </div>
@@ -154,8 +159,8 @@ export const DeckBuilder: React.FC = () => {
               <ChevronRight size={18} />
             </button>
           </div>
-          <div style={{ fontSize: '0.78rem', color: 'var(--gold-mid)', marginTop: 4 }}>
-            FACTION PERK: {factionInfo.perkDescription}
+          <div style={{ fontSize: '0.8rem', color: '#c9b38c', marginTop: 4 }}>
+            <strong style={{ color: 'var(--gold-mid)' }}>FACTION PERK:</strong> {factionInfo.perkDescription}
           </div>
         </div>
 
@@ -180,17 +185,17 @@ export const DeckBuilder: React.FC = () => {
         ))}
       </div>
 
-      {/* 3-Column Deck Builder Body */}
+      {/* Authentic 3-Column Witcher 3 Deck Builder */}
       <div
         style={{
           flex: 1,
           minHeight: 0,
           display: 'grid',
-          gridTemplateColumns: '1fr 270px 1fr',
-          gap: 18,
+          gridTemplateColumns: '1fr 240px 1fr',
+          gap: 20,
         }}
       >
-        {/* Left: Card Collection */}
+        {/* Left: Card Collection (Official Witcher 3 lg cards) */}
         <div className="panel-wood" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, padding: 14 }}>
           <div
             className="font-display"
@@ -210,109 +215,113 @@ export const DeckBuilder: React.FC = () => {
               flex: 1,
               overflowY: 'auto',
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(114px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(128px, 1fr))',
               gap: 12,
               alignContent: 'start',
-              padding: 4,
+              padding: 6,
             }}
           >
             {collection.map((card) => {
               const inDeck = deckCounts[card.id] ?? 0;
               const remaining = card.maxCopies - inDeck;
               return (
-                <div key={card.id} style={{ display: 'flex', justifyContent: 'center' }}>
-                  <GwentCard
-                    card={card}
-                    size="deck"
-                    countBadge={remaining}
-                    disabled={remaining <= 0}
-                    onClick={() => addCardToDeck(card)}
-                    onHover={setInspectedCard}
-                  />
-                </div>
+                <GwentCard
+                  key={card.id}
+                  card={card}
+                  variant="deck"
+                  countBadge={remaining}
+                  disabled={remaining <= 0}
+                  onClick={() => addCardToDeck(card)}
+                />
               );
             })}
           </div>
         </div>
 
-        {/* Center: Leader, Stats, & Card Inspector */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0, overflowY: 'auto' }}>
-          {/* Leader Card Box */}
-          <div className="panel-wood" style={{ padding: 14, textAlign: 'center' }}>
-            <div className="font-display" style={{ fontSize: '0.78rem', color: 'var(--gold-mid)', marginBottom: 6 }}>
-              LEADER
-            </div>
-            <div
-              style={{
-                padding: '12px 10px',
-                borderRadius: 6,
-                background: 'linear-gradient(180deg, rgba(64,44,24,0.85), rgba(22,14,8,0.95))',
-                border: '1px solid var(--gold-mid)',
-                marginBottom: 10,
-              }}
-            >
-              <div className="font-display" style={{ fontSize: '0.95rem', color: 'var(--gold-bright)', fontWeight: 700 }}>
-                {leader?.name}
-              </div>
-              <div style={{ fontSize: '0.76rem', color: '#fde68a', marginBottom: 6 }}>
-                {leader?.title}
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: 1.35 }}>
-                {leader?.description}
-              </div>
-            </div>
-            <button
-              className="btn-gwent"
-              style={{ width: '100%', padding: '7px 12px', fontSize: '0.74rem' }}
-              onClick={() => setShowLeaderModal(true)}
-            >
-              Change Leader ({factionLeaders.length})
-            </button>
+        {/* Center: Official Leader Portrait & Deck Statistics */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, overflowY: 'auto', padding: '4px 2px' }}>
+          <div className="font-display" style={{ fontSize: '0.86rem', color: 'var(--gold-mid)', letterSpacing: '0.12em' }}>
+            LEADER
           </div>
 
-          {/* Deck Statistics */}
-          <div className="panel-wood" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem' }}>
-              <span style={{ color: 'var(--text-muted)' }}>Total Cards</span>
-              <strong style={{ color: 'var(--gold-bright)' }}>{deck.cardIds.length}</strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem' }}>
-              <span style={{ color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Swords size={13} /> Unit Cards
-              </span>
-              <strong style={{ color: validation.unitCount >= MIN_UNIT_CARDS ? '#86efac' : '#f87171' }}>
-                {validation.unitCount} / {MIN_UNIT_CARDS} min
-              </strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem' }}>
-              <span style={{ color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Sparkles size={13} /> Special Cards
-              </span>
-              <strong style={{ color: validation.specialCount <= MAX_SPECIAL_CARDS ? '#86efac' : '#f87171' }}>
-                {validation.specialCount} / {MAX_SPECIAL_CARDS} max
-              </strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem' }}>
-              <span style={{ color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Shield size={13} /> Total Strength
-              </span>
-              <strong style={{ color: 'var(--gold-bright)' }}>{validation.totalStrength}</strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem' }}>
-              <span style={{ color: 'var(--text-muted)' }}>Hero Cards</span>
-              <strong style={{ color: '#fbbf24' }}>{validation.heroCount}</strong>
-            </div>
+          <div
+            onClick={() => setShowLeaderModal(true)}
+            style={{
+              width: 156,
+              aspectRatio: '410 / 775',
+              borderRadius: 10,
+              overflow: 'hidden',
+              cursor: 'pointer',
+              border: '1px solid rgba(218, 165, 32, 0.5)',
+              boxShadow: '0 8px 26px rgba(0, 0, 0, 0.85)',
+              flexShrink: 0,
+            }}
+            title="Click to change Leader"
+          >
+            <img
+              src={getLeaderLgSrc(deck.leaderId)}
+              alt={leader?.name}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            />
           </div>
 
-          {/* Hovered Card Preview */}
-          {inspectedCard && (
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <GwentCard card={inspectedCard} size="inspect" />
+          <button
+            className="btn-gwent"
+            style={{ width: '100%', padding: '7px 10px', fontSize: '0.72rem' }}
+            onClick={() => setShowLeaderModal(true)}
+          >
+            Change Leader ({factionLeaders.length})
+          </button>
+
+          {/* Official Witcher 3 Deck Stats */}
+          <div className="panel-wood" style={{ width: '100%', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: 'var(--text-muted)' }}>
+                <img src="/img/icons/deck_stats_count.png" alt="" style={{ width: 18, height: 18 }} />
+                Total Cards
+              </span>
+              <strong style={{ color: '#f0cf7b', fontSize: '0.96rem' }}>{deck.cardIds.length}</strong>
             </div>
-          )}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: 'var(--text-muted)' }}>
+                <img src="/img/icons/deck_stats_unit.png" alt="" style={{ width: 18, height: 18 }} />
+                Unit Cards
+              </span>
+              <strong style={{ color: validation.unitCount >= MIN_UNIT_CARDS ? '#86efac' : '#f87171', fontSize: '0.96rem' }}>
+                {validation.unitCount}/{MIN_UNIT_CARDS}
+              </strong>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: 'var(--text-muted)' }}>
+                <img src="/img/icons/deck_stats_special.png" alt="" style={{ width: 18, height: 18 }} />
+                Special Cards
+              </span>
+              <strong style={{ color: validation.specialCount <= MAX_SPECIAL_CARDS ? '#86efac' : '#f87171', fontSize: '0.96rem' }}>
+                {validation.specialCount}/{MAX_SPECIAL_CARDS}
+              </strong>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: 'var(--text-muted)' }}>
+                <img src="/img/icons/deck_stats_strength.png" alt="" style={{ width: 18, height: 18 }} />
+                Unit Strength
+              </span>
+              <strong style={{ color: '#f0cf7b', fontSize: '0.96rem' }}>{validation.totalStrength}</strong>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: 'var(--text-muted)' }}>
+                <img src="/img/icons/deck_stats_hero.png" alt="" style={{ width: 18, height: 18 }} />
+                Hero Cards
+              </span>
+              <strong style={{ color: '#fbbf24', fontSize: '0.96rem' }}>{validation.heroCount}</strong>
+            </div>
+          </div>
         </div>
 
-        {/* Right: Cards in Deck */}
+        {/* Right: Cards in Deck (Official Witcher 3 lg cards) */}
         <div className="panel-wood" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, padding: 14 }}>
           <div
             className="font-display"
@@ -332,34 +341,32 @@ export const DeckBuilder: React.FC = () => {
               flex: 1,
               overflowY: 'auto',
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(114px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(128px, 1fr))',
               gap: 12,
               alignContent: 'start',
-              padding: 4,
+              padding: 6,
             }}
           >
             {deckEntries.map(({ def, count }) => (
-              <div key={def.id} style={{ display: 'flex', justifyContent: 'center' }}>
-                <GwentCard
-                  card={def}
-                  size="deck"
-                  countBadge={count}
-                  onClick={() => removeCardFromDeck(def.id)}
-                  onHover={setInspectedCard}
-                />
-              </div>
+              <GwentCard
+                key={def.id}
+                card={def}
+                variant="deck"
+                countBadge={count}
+                onClick={() => removeCardFromDeck(def.id)}
+              />
             ))}
           </div>
         </div>
       </div>
 
-      {/* Leader Selection Modal */}
+      {/* Official Leader Selection Modal */}
       {showLeaderModal && (
         <div
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(8,5,3,0.84)',
+            background: 'rgba(6, 5, 4, 0.9)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -369,13 +376,19 @@ export const DeckBuilder: React.FC = () => {
         >
           <div
             className="panel-wood"
-            style={{ padding: 24, maxWidth: 680, width: '92vw' }}
+            style={{ padding: 26, maxWidth: 880, width: '92vw' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="font-display" style={{ color: 'var(--gold-bright)', marginBottom: 14 }}>
+            <h2 className="font-display" style={{ color: 'var(--gold-bright)', marginBottom: 16, textAlign: 'center' }}>
               Select {factionInfo.name} Leader
             </h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+                gap: 16,
+              }}
+            >
               {factionLeaders.map((l) => {
                 const isSelected = l.id === deck.leaderId;
                 return (
@@ -383,20 +396,28 @@ export const DeckBuilder: React.FC = () => {
                     key={l.id}
                     onClick={() => selectLeader(l.id)}
                     style={{
-                      padding: 14,
-                      borderRadius: 6,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: 10,
+                      borderRadius: 8,
                       cursor: 'pointer',
-                      border: `2px solid ${isSelected ? '#fde047' : 'var(--border-brass)'}`,
-                      background: isSelected ? 'rgba(184, 139, 50, 0.2)' : 'rgba(18, 12, 7, 0.8)',
+                      border: `2px solid ${isSelected ? '#fde047' : 'rgba(218,165,32,0.25)'}`,
+                      background: isSelected ? 'rgba(184, 139, 50, 0.16)' : 'rgba(14, 10, 6, 0.85)',
                     }}
                   >
-                    <div className="font-display" style={{ color: 'var(--gold-bright)', fontWeight: 700 }}>
-                      {l.name}
-                    </div>
-                    <div style={{ fontSize: '0.78rem', color: '#fde68a', marginBottom: 6 }}>
-                      {l.title} {l.passive ? '(Passive)' : ''}
-                    </div>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                    <img
+                      src={getLeaderLgSrc(l.id)}
+                      alt={l.name}
+                      style={{
+                        width: '100%',
+                        aspectRatio: '410 / 775',
+                        objectFit: 'cover',
+                        borderRadius: 8,
+                      }}
+                    />
+                    <div style={{ fontSize: '0.76rem', color: '#d6c3a1', textAlign: 'center', lineHeight: 1.3 }}>
                       {l.description}
                     </div>
                   </div>

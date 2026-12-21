@@ -1,27 +1,19 @@
 :root {
-  --wood-dark: #160f0a;
-  --wood-mid: #281b12;
-  --wood-board: #332215;
-  --wood-row: #21160e;
-  --gold-bright: #e6c26e;
+  --wood-dark: #120b07;
+  --wood-mid: #23170e;
+  --gold-bright: #f0cf7b;
   --gold-mid: #c59b43;
   --gold-dim: #7d5f24;
-  --parchment: #e7dcc3;
-  --parchment-dark: #cbb78f;
-  --ink: #1e160f;
-  --crimson: #b82525;
-  --crimson-glow: #ef4444;
-  --buff-green: #4ade80;
-  --debuff-red: #f87171;
   --text-light: #f3e8d2;
   --text-muted: #b5a385;
-  --border-brass: rgba(212, 175, 55, 0.35);
+  --border-brass: rgba(212, 175, 55, 0.38);
 }
 
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  cursor: url('/img/icons/cursor.png'), auto;
 }
 
 html,
@@ -29,7 +21,7 @@ body,
 #root {
   height: 100%;
   width: 100%;
-  background: radial-gradient(ellipse at center, #261a11 0%, #120b07 75%, #090604 100%);
+  background: #080604;
   color: var(--text-light);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   overflow: hidden;
@@ -44,47 +36,46 @@ body,
   font-family: 'Crimson Pro', Georgia, serif;
 }
 
-/* Custom subtle scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(12, 8, 5, 0.6);
+  background: rgba(10, 7, 4, 0.75);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(197, 155, 67, 0.35);
-  border-radius: 3px;
+  background: rgba(197, 155, 67, 0.4);
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(197, 155, 67, 0.65);
+  background: rgba(197, 155, 67, 0.72);
 }
 
-/* Buttons */
+/* Witcher 3 Buttons */
 .btn-gwent {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   padding: 10px 18px;
-  border-radius: 4px;
+  border-radius: 3px;
   font-family: 'Cinzel', serif;
   font-weight: 700;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  cursor: pointer;
-  transition: all 0.18s ease;
+  cursor: url('/img/icons/cursor.png'), pointer;
+  transition: all 0.16s ease;
   border: 1px solid var(--gold-mid);
-  background: linear-gradient(180deg, #3c2919 0%, #24170d 100%);
+  background: linear-gradient(180deg, rgba(46, 33, 20, 0.95) 0%, rgba(22, 15, 9, 0.98) 100%);
   color: var(--gold-bright);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 224, 140, 0.18);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 224, 140, 0.18);
 }
 
 .btn-gwent:hover:not(:disabled) {
-  background: linear-gradient(180deg, #4e3621 0%, #2f1e11 100%);
+  background: linear-gradient(180deg, rgba(68, 48, 28, 0.98) 0%, rgba(36, 24, 14, 0.98) 100%);
   border-color: var(--gold-bright);
-  box-shadow: 0 4px 16px rgba(230, 194, 110, 0.25), inset 0 1px 0 rgba(255, 234, 170, 0.35);
+  box-shadow: 0 0 16px rgba(230, 194, 110, 0.35), inset 0 1px 0 rgba(255, 234, 170, 0.35);
   transform: translateY(-1px);
 }
 
@@ -93,46 +84,46 @@ body,
 }
 
 .btn-gwent:disabled {
-  opacity: 0.45;
+  opacity: 0.42;
   cursor: not-allowed;
 }
 
 .btn-gwent-primary {
-  background: linear-gradient(180deg, #b88b32 0%, #7d5918 100%);
-  color: #160e06;
-  border-color: #f3d78a;
+  background: linear-gradient(180deg, #c29335 0%, #805b16 100%);
+  color: #140c04;
+  border-color: #f6dc95;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
 .btn-gwent-primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #cfa03e 0%, #946a1d 100%);
-  color: #120a04;
+  background: linear-gradient(180deg, #d8a740 0%, #996e1c 100%);
+  color: #0e0802;
 }
 
 .btn-gwent-danger {
-  background: linear-gradient(180deg, #6e1a1a 0%, #440e0e 100%);
-  border-color: #b83232;
+  background: linear-gradient(180deg, #741a1a 0%, #440d0d 100%);
+  border-color: #c53434;
   color: #fecaca;
 }
 
 .btn-gwent-danger:hover:not(:disabled) {
-  background: linear-gradient(180deg, #882121 0%, #581212 100%);
+  background: linear-gradient(180deg, #8f2222 0%, #581111 100%);
   border-color: #ef4444;
 }
 
 .panel-wood {
-  background: linear-gradient(165deg, rgba(44, 30, 19, 0.94) 0%, rgba(22, 14, 9, 0.96) 100%);
+  background: linear-gradient(165deg, rgba(24, 17, 11, 0.93) 0%, rgba(12, 8, 5, 0.96) 100%);
   border: 1px solid var(--border-brass);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(230, 194, 110, 0.12);
-  border-radius: 6px;
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(230, 194, 110, 0.14);
+  border-radius: 5px;
 }
 
 .input-gwent {
-  background: rgba(12, 8, 5, 0.8);
-  border: 1px solid rgba(197, 155, 67, 0.4);
+  background: rgba(8, 5, 3, 0.85);
+  border: 1px solid rgba(197, 155, 67, 0.42);
   color: var(--text-light);
   padding: 9px 12px;
-  border-radius: 4px;
+  border-radius: 3px;
   font-size: 0.9rem;
   outline: none;
   transition: border-color 0.15s ease;
@@ -140,85 +131,71 @@ body,
 
 .input-gwent:focus {
   border-color: var(--gold-bright);
-  box-shadow: 0 0 0 2px rgba(230, 194, 110, 0.18);
+  box-shadow: 0 0 0 2px rgba(230, 194, 110, 0.2);
 }
 
-/* Weather visual animations */
-@keyframes frostPulse {
-  0%, 100% { opacity: 0.42; }
-  50% { opacity: 0.72; }
-}
-
-@keyframes fogDrift {
-  0% { background-position: 0% 50%; }
-  100% { background-position: 200% 50%; }
-}
-
-@keyframes rainFall {
-  0% { background-position: 0 0; }
-  100% { background-position: -30px 60px; }
-}
-
-.weather-overlay-frost {
-  background: radial-gradient(circle at 20% 50%, rgba(147, 197, 253, 0.32), transparent 60%),
-    linear-gradient(90deg, rgba(96, 165, 250, 0.28), rgba(219, 234, 254, 0.22), rgba(96, 165, 250, 0.28));
-  box-shadow: inset 0 0 18px rgba(147, 197, 253, 0.55);
-  animation: frostPulse 2.8s ease-in-out infinite;
-}
-
-.weather-overlay-fog {
-  background: linear-gradient(
-    90deg,
-    rgba(203, 213, 225, 0.12) 0%,
-    rgba(226, 232, 240, 0.34) 30%,
-    rgba(148, 163, 184, 0.18) 60%,
-    rgba(226, 232, 240, 0.32) 100%
-  );
-  background-size: 200% 100%;
-  animation: fogDrift 7s linear infinite;
-}
-
-.weather-overlay-rain {
-  background-image: repeating-linear-gradient(
-    -68deg,
-    transparent 0px,
-    transparent 10px,
-    rgba(125, 211, 252, 0.22) 10px,
-    rgba(125, 211, 252, 0.22) 12px
-  );
-  background-color: rgba(30, 58, 138, 0.22);
-  animation: rainFall 0.8s linear infinite;
-}
-
-/* Ruby round gem */
-.gem-ruby {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 2px solid #8c6a2a;
-  transition: all 0.4s ease;
-}
-
-.gem-ruby.active {
-  background: radial-gradient(circle at 35% 30%, #ff8a8a, #d91c1c 55%, #690808 100%);
-  box-shadow: 0 0 12px rgba(239, 68, 68, 0.85), inset 0 1px 2px rgba(255, 255, 255, 0.5);
-}
-
-.gem-ruby.lost {
-  background: radial-gradient(circle at 35% 30%, #4b423c, #241e1a 70%);
-  opacity: 0.45;
-  box-shadow: none;
-}
-
-/* Board wood tabletop */
-.gwent-tabletop {
+/* Tavern background using real Witcher 3 wooden board blurred darkly */
+.gwent-tavern-bg {
   background:
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 214, 150, 0.015) 0px,
-      rgba(255, 214, 150, 0.015) 2px,
-      transparent 2px,
-      transparent 16px
-    ),
-    radial-gradient(ellipse at 50% 45%, #3d2818 0%, #24160c 60%, #140c06 100%);
+    radial-gradient(ellipse at center, rgba(16, 11, 7, 0.78) 0%, rgba(7, 5, 3, 0.94) 80%),
+    url('/img/board.jpg') center / cover no-repeat;
+}
+
+/* Authentic 16:9 Witcher 3 Board Stage (fits any viewport cleanly with exact alignment) */
+.gwent-board-viewport {
+  width: 100vw;
+  height: 100vh;
+  background: radial-gradient(ellipse at center, #140d08 0%, #050302 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.gwent-board-stage {
+  position: relative;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  background: url('/img/board.jpg') center / 100% 100% no-repeat;
+  box-shadow: 0 0 80px rgba(0, 0, 0, 0.95);
+  overflow: hidden;
+  container-type: size;
+}
+
+/* Real Witcher 3 Weather Row Overlays */
+@keyframes weatherShimmer {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 0.96; }
+}
+
+.row-weather-frost {
+  background: url('/img/icons/overlay_frost.png') center / 100% 100% no-repeat;
+  animation: weatherShimmer 3.2s ease-in-out infinite;
+}
+
+.row-weather-fog {
+  background: url('/img/icons/overlay_fog.png') center / 100% 100% no-repeat;
+  animation: weatherShimmer 4s ease-in-out infinite;
+}
+
+.row-weather-rain {
+  background: url('/img/icons/overlay_rain.png') center / 100% 100% no-repeat;
+  animation: weatherShimmer 1.6s ease-in-out infinite;
+}
+
+/* Row selectable golden pulse */
+.gwent-row-selectable {
+  background: rgba(253, 224, 71, 0.12);
+  box-shadow: inset 0 0 18px rgba(253, 224, 71, 0.55), 0 0 10px rgba(253, 224, 71, 0.35);
+  cursor: url('/img/icons/cursor.png'), pointer;
+}
+
+.gwent-row-selectable:hover {
+  background: rgba(253, 224, 71, 0.22);
+  box-shadow: inset 0 0 24px rgba(253, 224, 71, 0.8), 0 0 14px rgba(253, 224, 71, 0.55);
+}
+
+/* Active turn glow on player HUD */
+.hud-active-turn {
+  box-shadow: -14px 0 24px 2px rgba(218, 165, 32, 0.72), inset 0 0 16px rgba(218, 165, 32, 0.22);
 }

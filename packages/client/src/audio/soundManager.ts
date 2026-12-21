@@ -6,37 +6,64 @@ const MUSIC_TRACKS = [
   '/audio/music/MustyScent.mp3',
 ];
 
-const SFX_MAP: Record<SfxType, string> = {
-  card: '/audio/effects/card.mp3',
-  hero: '/audio/effects/hero.mp3',
-  spy: '/audio/effects/spy.mp3',
-  medic: '/audio/effects/med.mp3',
-  horn: '/audio/effects/horn.mp3',
-  morale: '/audio/effects/moral.mp3',
-  bond: '/audio/effects/ally.mp3',
-  muster: '/audio/effects/common2.mp3',
-  scorch: '/audio/effects/scorch.mp3',
-  frost: '/audio/effects/cold.mp3',
-  fog: '/audio/effects/fog.mp3',
-  rain: '/audio/effects/rain.mp3',
-  clear: '/audio/effects/clear.mp3',
-  redraw: '/audio/effects/redraw.mp3',
-  pass: '/audio/effects/resilience.mp3',
-  turn_me: '/audio/effects/turn_me.mp3',
-  turn_op: '/audio/effects/turn_op.mp3',
-  round_win: '/audio/effects/round_win.mp3',
-  round_lose: '/audio/effects/round_lose.mp3',
-  game_win: '/audio/effects/game_win.mp3',
-  game_lose: '/audio/effects/game_lose.mp3',
-  game_start: '/audio/effects/game_start.mp3',
-  decoy: '/audio/effects/seize.mp3',
+export type UiSfxType =
+  | SfxType
+  | 'ui_card'
+  | 'ui_card_bank'
+  | 'common_close'
+  | 'common_ranged'
+  | 'common_siege'
+  | 'draw'
+  | 'discard'
+  | 'mardroeme'
+  | 'round1_start'
+  | 'game_opening'
+  | 'menu_opening'
+  | 'warning';
+
+const SFX_MAP: Record<UiSfxType, string> = {
+  card: '/audio/sfx/common_close.mp3',
+  common_close: '/audio/sfx/common_close.mp3',
+  common_ranged: '/audio/sfx/common_ranged.mp3',
+  common_siege: '/audio/sfx/common_siege.mp3',
+  hero: '/audio/sfx/hero.mp3',
+  spy: '/audio/sfx/spy.mp3',
+  medic: '/audio/sfx/medic.mp3',
+  horn: '/audio/sfx/horn.mp3',
+  morale: '/audio/sfx/morale.mp3',
+  bond: '/audio/sfx/bond.mp3',
+  muster: '/audio/sfx/muster.mp3',
+  scorch: '/audio/sfx/scorch.mp3',
+  frost: '/audio/sfx/frost.mp3',
+  fog: '/audio/sfx/fog.mp3',
+  rain: '/audio/sfx/rain.mp3',
+  clear: '/audio/sfx/clear.mp3',
+  mardroeme: '/audio/sfx/mardroeme.mp3',
+  redraw: '/audio/sfx/redraw.mp3',
+  pass: '/audio/sfx/pass.mp3',
+  turn_me: '/audio/sfx/turn_me.mp3',
+  turn_op: '/audio/sfx/turn_op.mp3',
+  round_win: '/audio/sfx/round_win.mp3',
+  round_lose: '/audio/sfx/round_lose.mp3',
+  round1_start: '/audio/sfx/round1_start.mp3',
+  game_win: '/audio/sfx/game_win.mp3',
+  game_lose: '/audio/sfx/game_lose.mp3',
+  game_start: '/audio/sfx/game_start.mp3',
+  game_opening: '/audio/sfx/game_opening.mp3',
+  menu_opening: '/audio/sfx/menu_opening.mp3',
+  decoy: '/audio/sfx/decoy.mp3',
+  draw: '/audio/sfx/draw.mp3',
+  discard: '/audio/sfx/discard.mp3',
+  ui_card: '/audio/sfx/ui_card.mp3',
+  ui_card_bank: '/audio/sfx/ui_card_bank.mp3',
+  warning: '/audio/sfx/warning.mp3',
 };
 
 class SoundManager {
   private sfxEnabled = true;
   private musicEnabled = true;
-  private musicVolume = 0.28;
-  private sfxVolume = 0.55;
+  private musicVolume = 0.25;
+  private sfxVolume = 0.6;
   private currentTrackIdx = 0;
   private musicEl: HTMLAudioElement | null = null;
   private musicStarted = false;
@@ -93,13 +120,12 @@ class SoundManager {
     if (this.musicEl.paused || !this.musicStarted) {
       this.musicStarted = true;
       void this.musicEl.play().catch(() => {
-        // Autoplay blocked until next user gesture
         this.musicStarted = false;
       });
     }
   }
 
-  public playSfx(type: SfxType): void {
+  public playSfx(type: UiSfxType): void {
     if (!this.sfxEnabled || typeof Audio === 'undefined') return;
     const src = SFX_MAP[type];
     if (!src) return;
@@ -108,7 +134,7 @@ class SoundManager {
       audio.volume = this.sfxVolume;
       void audio.play().catch(() => {});
     } catch {
-      // Ignore playback errors in headless environments
+      // Ignore in headless environments
     }
   }
 }

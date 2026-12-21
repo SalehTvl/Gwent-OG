@@ -3,6 +3,7 @@ import { ArrowLeft, Check, Copy, Layers, Link as LinkIcon, Send, ShieldCheck } f
 import { FACTIONS, LEADERS } from '@gwent/shared';
 import { useGameStore } from '../store/useGameStore';
 import { FactionCrest } from './FactionCrest';
+import { getLeaderSmSrc } from '../assets/cardAssets';
 
 export const LobbyView: React.FC = () => {
   const { lobby, playerId, chat, setLobbyReady, leaveLobby, setScreen, sendChat, pushToast } =
@@ -37,7 +38,7 @@ export const LobbyView: React.FC = () => {
 
   return (
     <div
-      className="gwent-tabletop"
+      className="gwent-tavern-bg"
       style={{
         height: '100%',
         width: '100%',
@@ -56,7 +57,7 @@ export const LobbyView: React.FC = () => {
             style={{
               padding: '8px 16px',
               borderRadius: 4,
-              background: 'rgba(10, 6, 3, 0.75)',
+              background: 'rgba(10, 6, 3, 0.78)',
               border: '1px solid var(--gold-mid)',
             }}
           >
@@ -84,7 +85,6 @@ export const LobbyView: React.FC = () => {
           gap: 22,
         }}
       >
-        {/* Two Player Slots */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
             {[mySlot, opponentSlot].map((slot, idx) => (
@@ -95,7 +95,7 @@ export const LobbyView: React.FC = () => {
                   padding: 22,
                   textAlign: 'center',
                   borderColor: slot?.ready ? '#4ade80' : 'var(--border-brass)',
-                  minHeight: 230,
+                  minHeight: 260,
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'center',
@@ -105,7 +105,14 @@ export const LobbyView: React.FC = () => {
               >
                 {slot ? (
                   <>
-                    <FactionCrest faction={slot.faction} size={56} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <img
+                        src={getLeaderSmSrc(slot.leaderId)}
+                        alt={LEADERS[slot.leaderId]?.name}
+                        style={{ width: 54, height: 76, objectFit: 'cover', borderRadius: 5, border: '1px solid var(--gold-mid)' }}
+                      />
+                      <FactionCrest faction={slot.faction} size={56} />
+                    </div>
                     <div className="font-display" style={{ fontSize: '1.15rem', color: 'var(--gold-bright)' }}>
                       {slot.name} {slot.id === playerId ? '(You)' : ''}
                     </div>
@@ -118,7 +125,7 @@ export const LobbyView: React.FC = () => {
                     </div>
                     <div
                       style={{
-                        marginTop: 6,
+                        marginTop: 4,
                         padding: '4px 12px',
                         borderRadius: 20,
                         fontSize: '0.76rem',
@@ -156,8 +163,7 @@ export const LobbyView: React.FC = () => {
           </div>
         </div>
 
-        {/* Lobby Chat */}
-        <div className="panel-wood" style={{ padding: 14, display: 'flex', flexDirection: 'column', height: 340 }}>
+        <div className="panel-wood" style={{ padding: 14, display: 'flex', flexDirection: 'column', height: 350 }}>
           <div className="font-display" style={{ fontSize: '0.82rem', color: 'var(--gold-mid)', marginBottom: 8 }}>
             TAVERN CHAT
           </div>
