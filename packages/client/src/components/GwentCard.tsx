@@ -157,18 +157,18 @@ export const GwentCard: React.FC<GwentCardProps> = ({
   onHover,
 }) => {
   // Large full Witcher 3 card (Deck Builder, Mulligan, Graveyard, Preview)
+  // Note: intentionally omits Framer Motion `layout` so CSS Grid resolves exact aspect-ratio row heights with zero overlap
   if (variant === 'deck' || variant === 'inspect') {
     const isInspect = variant === 'inspect';
     return (
       <motion.div
-        layout={!isInspect}
-        initial={isInspect ? { opacity: 0, scale: 0.96 } : { opacity: 0, scale: 0.92 }}
+        initial={isInspect ? { opacity: 0, scale: 0.96 } : { opacity: 0 }}
         animate={{
           opacity: disabled ? 0.42 : 1,
-          scale: selected ? 1.04 : 1,
+          scale: selected ? 1.03 : 1,
         }}
-        whileHover={!disabled && !isInspect ? { scale: 1.04, y: -4, zIndex: 20 } : undefined}
-        transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+        whileHover={!disabled && !isInspect ? { scale: 1.03, y: -3, zIndex: 20 } : undefined}
+        transition={{ duration: 0.14 }}
         onClick={!disabled ? onClick : undefined}
         onMouseEnter={() => {
           if (!isInspect) soundManager.playSfx('ui_card');
@@ -177,7 +177,7 @@ export const GwentCard: React.FC<GwentCardProps> = ({
         onMouseLeave={() => onHover?.(null)}
         style={{
           position: 'relative',
-          width: isInspect ? '100%' : '100%',
+          width: '100%',
           aspectRatio: '410 / 775',
           borderRadius: isInspect ? 12 : 9,
           overflow: 'hidden',
@@ -193,7 +193,6 @@ export const GwentCard: React.FC<GwentCardProps> = ({
               ? '2px solid #4ade80'
               : '1px solid rgba(218, 165, 32, 0.25)',
           background: '#110c07',
-          flexShrink: 0,
         }}
       >
         <img
@@ -327,13 +326,13 @@ export const GwentCard: React.FC<GwentCardProps> = ({
           <span
             style={{
               position: 'absolute',
-              top: card.isHero ? '17%' : '10%',
+              top: card.isHero ? '17%' : '15%',
               left: card.isHero ? '13%' : '8%',
               width: card.isHero ? '52%' : '70%',
               textAlign: 'center',
               fontFamily: "'Arial Narrow', 'Inter', sans-serif",
               fontWeight: 800,
-              fontSize: variant === 'hand' ? 'clamp(10px, 1.05vw, 17px)' : 'clamp(9px, 0.95vw, 15px)',
+              fontSize: variant === 'hand' ? 'clamp(10px, 1.0vw, 16px)' : 'clamp(9px, 0.9vw, 14px)',
               lineHeight: 1,
               color: strengthColor,
               textShadow: card.isHero

@@ -110,21 +110,33 @@ export const GameBoard: React.FC = () => {
   const [banner, setBanner] = useState<BannerNotification | null>(null);
   const [musicOn, setMusicOn] = useState(soundManager.isMusicEnabled());
   const [sfxOn, setSfxOn] = useState(soundManager.isSfxEnabled());
+  const [medicAgileCard, setMedicAgileCard] = useState<CardInstance | null>(null);
+  const [dismissedRevealedKey, setDismissedRevealedKey] = useState<string | null>(null);
 
   const prevRoundRef = useRef<number>(1);
   const prevTurnOwnerRef = useRef<string | null>(null);
   const prevPhaseRef = useRef<string | null>(null);
   const prevOppPassedRef = useRef<boolean>(false);
+  const bannerTimerRef = useRef<number | null>(null);
 
   const showBanner = (icon: string, text: string) => {
     const id = Date.now() + Math.random();
     setBanner({ id, icon, text });
-    window.setTimeout(() => {
+    if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
+    bannerTimerRef.current = window.setTimeout(() => {
       setBanner((curr) => (curr?.id === id ? null : curr));
+      bannerTimerRef.current = null;
     }, 1750);
   };
 
+  useEffect(() => {
+    return () => {
+      if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
+    };
+  }, []);
+
   // Trigger authentic Witcher 3 center-screen banners on phase/round/turn transitions
+  // (SFX is triggered centrally in useGameStore from perspective-aware view.lastSfx to avoid double audio)
   useEffect(() => {
     if (!gameView) return;
     const { phase, roundNumber, activePlayerId, me, opponent, roundHistory } = gameView;
@@ -148,14 +160,10 @@ export const GameBoard: React.FC = () => {
     } else if (
       phase === 'playing' &&
       prevTurnOwnerRef.current &&
-      prevTurnOwnerRef.current !== activePlayerId
+      prevTurnOwnerRef.current !== activePlayerId &&
+      activePlayerId === me.id
     ) {
-      if (activePlayerId === me.id) {
-        soundManager.playSfx('turn_me');
-        showBanner('/img/icons/notif_me_turn.png', 'Your turn!');
-      } else {
-        soundManager.playSfx('turn_op');
-      }
+      showBanner('/img/icons/notif_me_turn.png', 'Your turn!');
     }
 
     prevRoundRef.current = roundNumber;
@@ -164,14 +172,27 @@ export const GameBoard: React.FC = () => {
     prevOppPassedRef.current = opponent.passed;
   }, [gameView]);
 
+  // All hooks MUST run unconditionally before early return (Rules of Hooks)
+  const selectedCard = useMemo(
+    () => (gameView?.me.hand ?? []).find((c) => c.instanceId === selectedCardId) ?? null,
+    [gameView?.me.hand, selectedCardId],
+  );
+
+  const isMyTurn = Boolean(
+    gameView &&
+      gameView.phase === 'playing' &&
+      gameView.activePlayerId === gameView.me.id &&
+      !gameView.me.passed &&
+      !gameView.pendingChoice,
+  );
+
+  useEffect(() => {
+    if (!isMyTurn) setSelectedCardId(null);
+  }, [isMyTurn]);
+
   if (!gameView) return null;
 
   const { me, opponent, phase, weather, pendingChoice, scores } = gameView;
-  const isMyTurn = phase === 'playing' && gameView.activePlayerId === me.id && !me.passed && !pendingChoice;
-  const selectedCard = useMemo(
-    () => me.hand.find((c) => c.instanceId === selectedCardId) ?? null,
-    [me.hand, selectedCardId],
-  );
   const selectedDef = selectedCard ? getCardDef(selectedCard.definitionId) : null;
 
   const myLeader = LEADERS[me.leaderId];
@@ -316,7 +337,16 @@ export const GameBoard: React.FC = () => {
     return (
       <div
         key={key}
+        role={isClickableRow ? 'button' : undefined}
+        tabIndex={isClickableRow ? 0 : undefined}
+        aria-label={`${isOppRow ? 'Opponent' : 'Your'} ${rowName} row, score ${rowScore}`}
         onClick={() => handleRowClick(isOppRow, rowName)}
+        onKeyDown={(e) => {
+          if (isClickableRow && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            handleRowClick(isOppRow, rowName);
+          }
+        }}
         style={{
           position: 'absolute',
           top: `${topPct}%`,
@@ -339,7 +369,7 @@ export const GameBoard: React.FC = () => {
             justifyContent: 'center',
             fontFamily: "'Arial Narrow', 'Inter', sans-serif",
             fontWeight: 800,
-            fontSize: 'clamp(12px, 1.55cqh * 1.4, 24px)',
+            fontSize: 'clamp(12px, 2.17cqh, 24px)',
             color: '#111111',
             textShadow: '0 0 6px rgba(255,255,255,0.85)',
             pointerEvents: 'none',
@@ -473,6 +503,7 @@ export const GameBoard: React.FC = () => {
             className="btn-gwent"
             style={{ padding: '5px 9px', fontSize: '0.7rem' }}
             title="Forfeit / Exit"
+            aria-label="Forfeit match"
             onClick={() => setConfirmForfeit(true)}
           >
             <Flag size={13} />
@@ -481,6 +512,7 @@ export const GameBoard: React.FC = () => {
             className="btn-gwent"
             style={{ padding: '5px 8px' }}
             title={musicOn ? 'Mute Music' : 'Play Tavern Music'}
+            aria-label={musicOn ? 'Mute Music' : 'Play Tavern Music'}
             onClick={() => setMusicOn(soundManager.toggleMusic())}
           >
             <Music size={13} style={{ opacity: musicOn ? 1 : 0.4 }} />
@@ -489,6 +521,7 @@ export const GameBoard: React.FC = () => {
             className="btn-gwent"
             style={{ padding: '5px 8px' }}
             title={sfxOn ? 'Mute SFX' : 'Enable SFX'}
+            aria-label={sfxOn ? 'Mute SFX' : 'Enable SFX'}
             onClick={() => setSfxOn(soundManager.toggleSfx())}
           >
             {sfxOn ? <Volume2 size={13} /> : <VolumeX size={13} style={{ opacity: 0.45 }} />}
@@ -589,10 +622,10 @@ export const GameBoard: React.FC = () => {
             className="font-display"
             style={{
               position: 'absolute',
-              left: '52%',
+              left: '50%',
               top: '10%',
-              width: '40%',
-              fontSize: 'clamp(10px, 1.05cqw, 17px)',
+              width: '43%',
+              fontSize: 'clamp(9px, 0.94cqw, 15px)',
               fontWeight: 700,
               color: '#f5d782',
               whiteSpace: 'nowrap',
@@ -1018,35 +1051,39 @@ export const GameBoard: React.FC = () => {
           </AnimatePresence>
         </div>
 
-        {/* Helpful Action Prompt at Bottom Center */}
-        <div
-          style={{
-            position: 'absolute',
-            bottom: '1.2%',
-            left: '30.2%',
-            width: '48.6%',
-            textAlign: 'center',
-            fontSize: 'clamp(10px, 0.95cqw, 14px)',
-            color: isMyTurn ? '#f5d782' : '#a89574',
-            textShadow: '0 2px 6px #000',
-            pointerEvents: 'none',
-            zIndex: 12,
-          }}
-        >
-          {selectedDef
-            ? selectedDef.ability === 'decoy'
-              ? 'Click a highlighted non-hero unit on your board to swap with Decoy'
-              : selectedDef.type === 'weather' || selectedDef.ability === 'scorch_board'
-                ? `Click ${selectedDef.name} again (or the Weather box / board) to play`
-                : selectedDef.ability === 'spy'
-                  ? `Click opponent's highlighted row to deploy ${selectedDef.name}`
-                  : `Click a highlighted row to play ${selectedDef.name} (or click card again)`
-            : gameView.opponentChoosing
-              ? `${opponent.name} is choosing...`
-              : isMyTurn
-                ? `Round ${gameView.roundNumber} • Your Turn — Select a card, use your Leader, or Pass`
-                : `Round ${gameView.roundNumber} • Waiting for ${opponent.name}...`}
-        </div>
+        {/* Helpful Action Prompt at Bottom Center (hidden on Game Over so it never bleeds through) */}
+        {phase !== 'game_over' && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '1.2%',
+              left: '30.2%',
+              width: '48.6%',
+              textAlign: 'center',
+              fontSize: 'clamp(10px, 0.95cqw, 14px)',
+              color: isMyTurn ? '#f5d782' : '#a89574',
+              textShadow: '0 2px 6px #000',
+              pointerEvents: 'none',
+              zIndex: 12,
+            }}
+          >
+            {selectedDef
+              ? selectedDef.ability === 'decoy'
+                ? 'Click a highlighted non-hero unit on your board to swap with Decoy'
+                : selectedDef.type === 'weather' || selectedDef.ability === 'scorch_board'
+                  ? `Click ${selectedDef.name} again (or the Weather box / board) to play`
+                  : selectedDef.ability === 'spy'
+                    ? `Click opponent's highlighted row to deploy ${selectedDef.name}`
+                    : selectedDef.type === 'unit' && selectedDef.rows.length > 1
+                      ? `Agile unit — click a highlighted row (Close Combat or Ranged) to deploy ${selectedDef.name}`
+                      : `Click a highlighted row to play ${selectedDef.name} (or click card again)`
+              : gameView.opponentChoosing
+                ? `${opponent.name} is choosing...`
+                : isMyTurn
+                  ? `Round ${gameView.roundNumber} • Your Turn — Select a card, use your Leader, or Pass`
+                  : `Round ${gameView.roundNumber} • Waiting for ${opponent.name}...`}
+          </div>
+        )}
 
         {/* ===================== RIGHT PANEL: DISCARD PILES, DECK STACKS & CARD PREVIEW ===================== */}
 
@@ -1145,15 +1182,15 @@ export const GameBoard: React.FC = () => {
               transition={{ duration: 0.12 }}
               style={{
                 position: 'absolute',
-                top: '21.2%',
-                left: '81.6%',
-                width: '13.4%',
+                top: '20.4%',
+                left: '82.2%',
+                width: '11.8%',
                 pointerEvents: 'none',
                 zIndex: 35,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: 5,
+                gap: 4,
               }}
             >
               <img
@@ -1163,33 +1200,33 @@ export const GameBoard: React.FC = () => {
                   width: '100%',
                   aspectRatio: '410 / 775',
                   objectFit: 'cover',
-                  borderRadius: 10,
+                  borderRadius: 9,
                   boxShadow: '0 10px 30px rgba(0,0,0,0.92), 0 0 1px rgba(255,215,100,0.45)',
                 }}
               />
               {(previewAbility || previewLeader) && (
                 <div
                   style={{
-                    width: '115%',
-                    padding: '6px 10px',
-                    background: 'rgba(12, 10, 8, 0.94)',
-                    borderTop: '1px solid rgba(218, 165, 32, 0.45)',
-                    borderBottom: '1px solid rgba(218, 165, 32, 0.45)',
+                    width: '122%',
+                    padding: '4px 8px',
+                    background: '#100b07',
+                    borderTop: '1px solid rgba(218, 165, 32, 0.5)',
+                    borderBottom: '1px solid rgba(218, 165, 32, 0.5)',
                     textAlign: 'center',
                   }}
                 >
                   <div
                     className="font-display"
                     style={{
-                      fontSize: 'clamp(9px, 0.85cqw, 13px)',
+                      fontSize: 'clamp(8px, 0.78cqw, 12px)',
                       color: '#f5d782',
                       fontWeight: 700,
-                      marginBottom: 2,
+                      marginBottom: 1,
                     }}
                   >
                     {previewAbility ? previewAbility.title : `${previewLeader!.name} — ${previewLeader!.title}`}
                   </div>
-                  <div style={{ fontSize: 'clamp(8px, 0.75cqw, 12px)', color: '#d6c3a1', lineHeight: 1.3 }}>
+                  <div style={{ fontSize: 'clamp(7.5px, 0.68cqw, 11px)', color: '#d6c3a1', lineHeight: 1.24 }}>
                     {previewAbility ? previewAbility.text : previewLeader!.description}
                   </div>
                 </div>
@@ -1336,12 +1373,12 @@ export const GameBoard: React.FC = () => {
               initial={{ opacity: 0, x: -24 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -24 }}
-              className="panel-wood"
+              className="panel-solid"
               style={{
                 position: 'absolute',
                 top: '7%',
                 left: '1%',
-                width: 280,
+                width: 290,
                 height: '58%',
                 zIndex: 60,
                 padding: 12,
@@ -1368,7 +1405,7 @@ export const GameBoard: React.FC = () => {
                     </button>
                   )}
                 </div>
-                <button className="btn-gwent" style={{ padding: 4 }} onClick={() => setDrawerOpen(false)}>
+                <button className="btn-gwent" style={{ padding: 4 }} aria-label="Close drawer" onClick={() => setDrawerOpen(false)}>
                   <X size={13} />
                 </button>
               </div>
@@ -1411,7 +1448,7 @@ export const GameBoard: React.FC = () => {
                       placeholder="Type message..."
                       maxLength={200}
                     />
-                    <button type="submit" className="btn-gwent" style={{ padding: '6px 9px' }}>
+                    <button type="submit" className="btn-gwent" style={{ padding: '6px 9px' }} aria-label="Send chat message">
                       <Send size={13} />
                     </button>
                   </form>
@@ -1538,7 +1575,7 @@ export const GameBoard: React.FC = () => {
           </div>
         )}
 
-        {/* 3. Pending Choice Modal (Medic / Emhyr / Eredin) */}
+        {/* 3. Pending Choice Modal (Medic / Emhyr / Eredin — with Agile Row Picker for Medic!) */}
         {pendingChoice && pendingChoice.type !== 'decoy_target' && (
           <div
             style={{
@@ -1553,76 +1590,135 @@ export const GameBoard: React.FC = () => {
               zIndex: 82,
             }}
           >
-            <h2 className="font-display" style={{ color: '#f0cf7b', marginBottom: 16 }}>
-              {pendingChoice.prompt}
-            </h2>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 150px))',
-                justifyContent: 'center',
-                gap: 14,
-                maxWidth: '88%',
-                maxHeight: '68%',
-                overflowY: 'auto',
-                padding: 8,
-              }}
-            >
-              {(pendingChoice.candidates ?? []).map((cand) => {
-                const def = getCardDef(cand.definitionId);
-                return (
-                  <GwentCard
-                    key={cand.instanceId}
-                    card={def}
-                    variant="deck"
-                    onClick={() =>
-                      sendGameAction({
-                        type: 'RESOLVE_CHOICE',
-                        cardInstanceId: cand.instanceId,
-                        targetRow: def.rows[0],
-                      })
-                    }
-                  />
-                );
-              })}
-            </div>
-            {pendingChoice.type === 'medic_revive' && (
-              <button
-                className="btn-gwent"
-                style={{ marginTop: 16 }}
-                onClick={() => sendGameAction({ type: 'RESOLVE_CHOICE', skip: true })}
-              >
-                Skip Revival
-              </button>
+            {medicAgileCard ? (
+              <div className="panel-solid" style={{ padding: '24px 30px', textAlign: 'center', maxWidth: 420 }}>
+                <h2 className="font-display" style={{ color: '#f0cf7b', marginBottom: 10 }}>
+                  Choose Row for {getCardDef(medicAgileCard.definitionId).name}
+                </h2>
+                <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBottom: 18 }}>
+                  This revived unit is Agile. Select which row to deploy it on:
+                </p>
+                <div style={{ display: 'flex', gap: 12, marginBottom: 12 }}>
+                  {getCardDef(medicAgileCard.definitionId).rows.map((r) => (
+                    <button
+                      key={r}
+                      className="btn-gwent btn-gwent-primary"
+                      style={{ flex: 1 }}
+                      onClick={() => {
+                        sendGameAction({
+                          type: 'RESOLVE_CHOICE',
+                          cardInstanceId: medicAgileCard.instanceId,
+                          targetRow: r,
+                        });
+                        setMedicAgileCard(null);
+                      }}
+                    >
+                      {r === 'melee' ? 'Close Combat' : r === 'ranged' ? 'Ranged' : 'Siege'}
+                    </button>
+                  ))}
+                </div>
+                <button className="btn-gwent" onClick={() => setMedicAgileCard(null)}>
+                  Back to Discard Pile
+                </button>
+              </div>
+            ) : (
+              <>
+                <h2 className="font-display" style={{ color: '#f0cf7b', marginBottom: 16 }}>
+                  {pendingChoice.prompt}
+                </h2>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 150px))',
+                    gridAutoRows: 'max-content',
+                    justifyContent: 'center',
+                    gap: 14,
+                    maxWidth: '88%',
+                    maxHeight: '68%',
+                    overflowY: 'auto',
+                    padding: 8,
+                  }}
+                >
+                  {(pendingChoice.candidates ?? []).map((cand) => {
+                    const def = getCardDef(cand.definitionId);
+                    return (
+                      <div key={cand.instanceId} style={{ width: '100%' }}>
+                        <GwentCard
+                          card={def}
+                          variant="deck"
+                          onClick={() => {
+                            if (pendingChoice.type === 'medic_revive' && def.rows.length > 1) {
+                              setMedicAgileCard(cand);
+                              return;
+                            }
+                            sendGameAction({
+                              type: 'RESOLVE_CHOICE',
+                              cardInstanceId: cand.instanceId,
+                              targetRow: def.rows[0],
+                            });
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+                {pendingChoice.type === 'medic_revive' && (
+                  <button
+                    className="btn-gwent"
+                    style={{ marginTop: 16 }}
+                    onClick={() => sendGameAction({ type: 'RESOLVE_CHOICE', skip: true })}
+                  >
+                    Skip Revival
+                  </button>
+                )}
+              </>
             )}
           </div>
         )}
 
-        {/* 4. Emhyr Emperor Revealed Cards */}
-        {me.revealedOpponentCards && me.revealedOpponentCards.length > 0 && (
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '16%',
-              left: '50%',
-              transform: 'translateX(-50%)',
-              zIndex: 55,
-            }}
-          >
-            <div className="panel-wood" style={{ padding: '12px 16px', textAlign: 'center', borderColor: '#fde047' }}>
-              <div className="font-display" style={{ fontSize: '0.78rem', color: '#f0cf7b', marginBottom: 8 }}>
-                REVEALED FROM {opponent.name.toUpperCase()}&apos;S HAND
-              </div>
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-                {me.revealedOpponentCards.map((c) => (
-                  <div key={c.instanceId} style={{ width: 95 }}>
-                    <GwentCard card={getCardDef(c.definitionId)} variant="deck" />
+        {/* 4. Emhyr Emperor Revealed Cards (Dismissible!) */}
+        {(() => {
+          const revealedKey = me.revealedOpponentCards
+            ? `${gameView.roundNumber}:${me.revealedOpponentCards.map((c) => c.instanceId).join(',')}`
+            : null;
+          if (!me.revealedOpponentCards || me.revealedOpponentCards.length === 0 || dismissedRevealedKey === revealedKey) {
+            return null;
+          }
+          return (
+            <div
+              style={{
+                position: 'absolute',
+                bottom: '16%',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 55,
+              }}
+            >
+              <div className="panel-solid" style={{ padding: '12px 16px', textAlign: 'center', borderColor: '#fde047' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, marginBottom: 8 }}>
+                  <div className="font-display" style={{ fontSize: '0.78rem', color: '#f0cf7b' }}>
+                    REVEALED FROM {opponent.name.toUpperCase()}&apos;S HAND
                   </div>
-                ))}
+                  <button
+                    className="btn-gwent"
+                    style={{ padding: 4 }}
+                    aria-label="Dismiss revealed cards"
+                    onClick={() => setDismissedRevealedKey(revealedKey)}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+                  {me.revealedOpponentCards.map((c) => (
+                    <div key={c.instanceId} style={{ width: 95 }}>
+                      <GwentCard card={getCardDef(c.definitionId)} variant="deck" />
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* 5. Graveyard Inspector Modal */}
         {graveyardModal && (
@@ -1639,13 +1735,13 @@ export const GameBoard: React.FC = () => {
             onClick={() => setGraveyardModal(null)}
           >
             <div
-              className="panel-wood"
+              className="panel-solid"
               style={{ padding: 22, maxWidth: '82%', maxHeight: '82%', display: 'flex', flexDirection: 'column' }}
               onClick={(e) => e.stopPropagation()}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                 <h3 className="font-display" style={{ color: '#f0cf7b' }}>{graveyardModal.title}</h3>
-                <button className="btn-gwent" style={{ padding: 6 }} onClick={() => setGraveyardModal(null)}>
+                <button className="btn-gwent" style={{ padding: 6 }} aria-label="Close discard pile" onClick={() => setGraveyardModal(null)}>
                   <X size={15} />
                 </button>
               </div>
@@ -1656,13 +1752,16 @@ export const GameBoard: React.FC = () => {
                   style={{
                     display: 'grid',
                     gridTemplateColumns: 'repeat(auto-fill, minmax(125px, 1fr))',
+                    gridAutoRows: 'max-content',
                     gap: 12,
                     overflowY: 'auto',
                     padding: 4,
                   }}
                 >
                   {graveyardModal.cards.map((c) => (
-                    <GwentCard key={c.instanceId} card={getCardDef(c.definitionId)} variant="deck" />
+                    <div key={c.instanceId} style={{ width: '100%' }}>
+                      <GwentCard card={getCardDef(c.definitionId)} variant="deck" />
+                    </div>
                   ))}
                 </div>
               )}
@@ -1683,7 +1782,7 @@ export const GameBoard: React.FC = () => {
               zIndex: 90,
             }}
           >
-            <div className="panel-wood" style={{ padding: 26, maxWidth: 380, textAlign: 'center' }}>
+            <div className="panel-solid" style={{ padding: 26, maxWidth: 380, textAlign: 'center' }}>
               <h3 className="font-display" style={{ color: '#f0cf7b', marginBottom: 8 }}>Forfeit Match?</h3>
               <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBottom: 18 }}>
                 You will immediately concede this match to {opponent.name}.

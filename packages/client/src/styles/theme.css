@@ -13,7 +13,6 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-  cursor: url('/img/icons/cursor.png'), auto;
 }
 
 html,
@@ -26,6 +25,13 @@ body,
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   overflow: hidden;
   user-select: none;
+  cursor: url('/img/icons/cursor.png'), auto;
+}
+
+input,
+textarea {
+  cursor: text;
+  user-select: text;
 }
 
 .font-display {
@@ -112,10 +118,18 @@ body,
 }
 
 .panel-wood {
-  background: linear-gradient(165deg, rgba(24, 17, 11, 0.93) 0%, rgba(12, 8, 5, 0.96) 100%);
+  background: linear-gradient(165deg, rgba(22, 15, 10, 0.97) 0%, rgba(11, 7, 4, 0.99) 100%);
   border: 1px solid var(--border-brass);
-  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(230, 194, 110, 0.14);
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(230, 194, 110, 0.14);
+  backdrop-filter: blur(8px);
   border-radius: 5px;
+}
+
+.panel-solid {
+  background: linear-gradient(165deg, #1b120b 0%, #0e0905 100%);
+  border: 1px solid var(--gold-mid);
+  box-shadow: 0 18px 56px rgba(0, 0, 0, 0.94), inset 0 1px 0 rgba(230, 194, 110, 0.18);
+  border-radius: 6px;
 }
 
 .input-gwent {

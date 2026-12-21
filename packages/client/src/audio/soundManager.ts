@@ -67,6 +67,8 @@ class SoundManager {
   private currentTrackIdx = 0;
   private musicEl: HTMLAudioElement | null = null;
   private musicStarted = false;
+  private readonly sfxPool = new Map<UiSfxType, HTMLAudioElement>();
+  private readonly lastPlayedAt = new Map<UiSfxType, number>();
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -129,9 +131,22 @@ class SoundManager {
     if (!this.sfxEnabled || typeof Audio === 'undefined') return;
     const src = SFX_MAP[type];
     if (!src) return;
+
+    const now = Date.now();
+    const cooldownMs = type === 'ui_card' ? 75 : 40;
+    const prev = this.lastPlayedAt.get(type) ?? 0;
+    if (now - prev < cooldownMs) return;
+    this.lastPlayedAt.set(type, now);
+
     try {
-      const audio = new Audio(src);
-      audio.volume = this.sfxVolume;
+      let audio = this.sfxPool.get(type);
+      if (!audio) {
+        audio = new Audio(src);
+        audio.volume = this.sfxVolume;
+        this.sfxPool.set(type, audio);
+      } else {
+        audio.currentTime = 0;
+      }
       void audio.play().catch(() => {});
     } catch {
       // Ignore in headless environments

@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ChevronLeft, ChevronRight, RotateCcw, X } from 'lucide-react';
 import {
   FACTION_LIST,
   FACTIONS,
@@ -21,10 +21,19 @@ import { soundManager } from '../audio/soundManager';
 type FilterTab = 'all' | 'melee' | 'ranged' | 'siege' | 'hero' | 'special';
 
 export const DeckBuilder: React.FC = () => {
-  const { activeFaction, decks, setActiveFaction, updateDeck, resetDeck, setScreen, lobby } =
+  const { activeFaction, decks, setActiveFaction, updateDeck, resetDeck, setScreen, lobby, pushToast } =
     useGameStore();
   const [filter, setFilter] = useState<FilterTab>('all');
   const [showLeaderModal, setShowLeaderModal] = useState(false);
+
+  useEffect(() => {
+    if (!showLeaderModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowLeaderModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showLeaderModal]);
 
   const deck = decks[activeFaction];
   const factionInfo = FACTIONS[activeFaction];
@@ -73,7 +82,10 @@ export const DeckBuilder: React.FC = () => {
   const addCardToDeck = (def: CardDefinition) => {
     const current = deckCounts[def.id] ?? 0;
     if (current >= def.maxCopies) return;
-    if (def.type !== 'unit' && validation.specialCount >= MAX_SPECIAL_CARDS) return;
+    if (def.type !== 'unit' && validation.specialCount >= MAX_SPECIAL_CARDS) {
+      pushToast(`Special card limit reached (${MAX_SPECIAL_CARDS} max).`, 'error');
+      return;
+    }
     soundManager.playSfx('ui_card_bank');
     updateDeck(activeFaction, {
       ...deck,
@@ -141,7 +153,7 @@ export const DeckBuilder: React.FC = () => {
 
         <div style={{ textAlign: 'center' }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 18 }}>
-            <button className="btn-gwent" style={{ padding: 6 }} onClick={() => cycleFaction(-1)}>
+            <button className="btn-gwent" style={{ padding: 6 }} aria-label="Previous faction" onClick={() => cycleFaction(-1)}>
               <ChevronLeft size={18} />
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -155,7 +167,7 @@ export const DeckBuilder: React.FC = () => {
                 </div>
               </div>
             </div>
-            <button className="btn-gwent" style={{ padding: 6 }} onClick={() => cycleFaction(1)}>
+            <button className="btn-gwent" style={{ padding: 6 }} aria-label="Next faction" onClick={() => cycleFaction(1)}>
               <ChevronRight size={18} />
             </button>
           </div>
@@ -213,10 +225,12 @@ export const DeckBuilder: React.FC = () => {
           <div
             style={{
               flex: 1,
+              minHeight: 0,
               overflowY: 'auto',
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fill, minmax(128px, 1fr))',
-              gap: 12,
+              gridAutoRows: 'max-content',
+              gap: 14,
               alignContent: 'start',
               padding: 6,
             }}
@@ -224,15 +238,17 @@ export const DeckBuilder: React.FC = () => {
             {collection.map((card) => {
               const inDeck = deckCounts[card.id] ?? 0;
               const remaining = card.maxCopies - inDeck;
+              const specialCapped = card.type !== 'unit' && validation.specialCount >= MAX_SPECIAL_CARDS;
               return (
-                <GwentCard
-                  key={card.id}
-                  card={card}
-                  variant="deck"
-                  countBadge={remaining}
-                  disabled={remaining <= 0}
-                  onClick={() => addCardToDeck(card)}
-                />
+                <div key={card.id} style={{ width: '100%' }}>
+                  <GwentCard
+                    card={card}
+                    variant="deck"
+                    countBadge={remaining}
+                    disabled={remaining <= 0 || specialCapped}
+                    onClick={() => addCardToDeck(card)}
+                  />
+                </div>
               );
             })}
           </div>
@@ -318,6 +334,24 @@ export const DeckBuilder: React.FC = () => {
               </span>
               <strong style={{ color: '#fbbf24', fontSize: '0.96rem' }}>{validation.heroCount}</strong>
             </div>
+
+            {!validation.valid && (
+              <div
+                role="alert"
+                style={{
+                  marginTop: 4,
+                  padding: '8px 10px',
+                  borderRadius: 4,
+                  background: 'rgba(127, 29, 29, 0.55)',
+                  border: '1px solid #f87171',
+                  color: '#fecaca',
+                  fontSize: '0.75rem',
+                  lineHeight: 1.35,
+                }}
+              >
+                {validation.errors[0]}
+              </div>
+            )}
           </div>
         </div>
 
@@ -339,22 +373,25 @@ export const DeckBuilder: React.FC = () => {
           <div
             style={{
               flex: 1,
+              minHeight: 0,
               overflowY: 'auto',
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fill, minmax(128px, 1fr))',
-              gap: 12,
+              gridAutoRows: 'max-content',
+              gap: 14,
               alignContent: 'start',
               padding: 6,
             }}
           >
             {deckEntries.map(({ def, count }) => (
-              <GwentCard
-                key={def.id}
-                card={def}
-                variant="deck"
-                countBadge={count}
-                onClick={() => removeCardFromDeck(def.id)}
-              />
+              <div key={def.id} style={{ width: '100%' }}>
+                <GwentCard
+                  card={def}
+                  variant="deck"
+                  countBadge={count}
+                  onClick={() => removeCardFromDeck(def.id)}
+                />
+              </div>
             ))}
           </div>
         </div>
@@ -375,13 +412,23 @@ export const DeckBuilder: React.FC = () => {
           onClick={() => setShowLeaderModal(false)}
         >
           <div
-            className="panel-wood"
-            style={{ padding: 26, maxWidth: 880, width: '92vw' }}
+            className="panel-solid"
+            style={{ padding: 24, maxWidth: 880, width: '92vw', maxHeight: '85vh', overflowY: 'auto' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="font-display" style={{ color: 'var(--gold-bright)', marginBottom: 16, textAlign: 'center' }}>
-              Select {factionInfo.name} Leader
-            </h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h2 className="font-display" style={{ color: 'var(--gold-bright)' }}>
+                Select {factionInfo.name} Leader
+              </h2>
+              <button
+                className="btn-gwent"
+                style={{ padding: 6 }}
+                aria-label="Close leader selection"
+                onClick={() => setShowLeaderModal(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
             <div
               style={{
                 display: 'grid',

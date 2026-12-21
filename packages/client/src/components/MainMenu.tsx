@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   BookOpen,
@@ -48,6 +48,9 @@ export const MainMenu: React.FC = () => {
   } = useGameStore();
 
   const [nameDraft, setNameDraft] = useState(playerName);
+  useEffect(() => {
+    setNameDraft(playerName);
+  }, [playerName]);
   const [joinCode, setJoinCode] = useState('');
   const [targetId, setTargetId] = useState('');
   const [copiedId, setCopiedId] = useState(false);
@@ -105,7 +108,9 @@ export const MainMenu: React.FC = () => {
             }}
           >
             {connected ? <Wifi size={14} /> : <WifiOff size={14} />}
-            {connected ? `Online • ${onlineCount} players • ${activeMatches} matches` : 'Reconnecting...'}
+            {connected
+              ? `Online • ${onlineCount} ${onlineCount === 1 ? 'player' : 'players'} • ${activeMatches} ${activeMatches === 1 ? 'match' : 'matches'}`
+              : 'Reconnecting...'}
           </div>
           {queueCount > 0 && (
             <div style={{ fontSize: '0.78rem', color: 'var(--gold-bright)' }}>
@@ -126,6 +131,7 @@ export const MainMenu: React.FC = () => {
             className="btn-gwent"
             style={{ padding: '7px 10px' }}
             title={musicOn ? 'Mute Tavern Music' : 'Play Tavern Music'}
+            aria-label={musicOn ? 'Mute Tavern Music' : 'Play Tavern Music'}
             onClick={() => setMusicOn(soundManager.toggleMusic())}
           >
             <Music size={15} style={{ opacity: musicOn ? 1 : 0.4 }} />
@@ -134,6 +140,7 @@ export const MainMenu: React.FC = () => {
             className="btn-gwent"
             style={{ padding: '7px 10px' }}
             title={sfxOn ? 'Mute Sound Effects' : 'Enable Sound Effects'}
+            aria-label={sfxOn ? 'Mute Sound Effects' : 'Enable Sound Effects'}
             onClick={() => setSfxOn(soundManager.toggleSfx())}
           >
             {sfxOn ? <Volume2 size={15} /> : <VolumeX size={15} style={{ opacity: 0.5 }} />}
@@ -413,7 +420,7 @@ export const MainMenu: React.FC = () => {
               zIndex: 50,
             }}
           >
-            <div className="panel-wood" style={{ padding: '28px 36px', textAlign: 'center', maxWidth: 400 }}>
+            <div className="panel-solid" style={{ padding: '28px 36px', textAlign: 'center', maxWidth: 400 }}>
               <img src="/img/icons/notif_me_coin.png" alt="" style={{ height: 76, marginBottom: 10 }} />
               <h2 className="font-display" style={{ fontSize: '1.3rem', color: 'var(--gold-bright)', marginBottom: 8 }}>
                 Searching for Opponent...
@@ -438,13 +445,13 @@ export const MainMenu: React.FC = () => {
             exit={{ opacity: 0, y: 24 }}
             style={{
               position: 'fixed',
-              bottom: 24,
+              bottom: 84,
               right: 24,
               zIndex: 60,
               maxWidth: 360,
             }}
           >
-            <div className="panel-wood" style={{ padding: '18px 20px', borderColor: '#fde047' }}>
+            <div className="panel-solid" style={{ padding: '18px 20px', borderColor: '#fde047' }}>
               <div className="font-display" style={{ color: 'var(--gold-bright)', fontSize: '0.95rem', marginBottom: 6 }}>
                 ⚔️ Duel Challenge Received!
               </div>
@@ -492,7 +499,7 @@ export const MainMenu: React.FC = () => {
             onClick={() => setShowAiPicker(false)}
           >
             <div
-              className="panel-wood"
+              className="panel-solid"
               style={{ padding: '24px 28px', width: 480, maxWidth: '92vw' }}
               onClick={(e) => e.stopPropagation()}
             >
@@ -500,7 +507,7 @@ export const MainMenu: React.FC = () => {
                 <h2 className="font-display" style={{ fontSize: '1.2rem', color: 'var(--gold-bright)' }}>
                   Choose AI Opponent Faction
                 </h2>
-                <button className="btn-gwent" style={{ padding: 6 }} onClick={() => setShowAiPicker(false)}>
+                <button className="btn-gwent" style={{ padding: 6 }} aria-label="Close faction picker" onClick={() => setShowAiPicker(false)}>
                   <X size={16} />
                 </button>
               </div>
@@ -559,7 +566,7 @@ export const MainMenu: React.FC = () => {
             onClick={() => setShowRules(false)}
           >
             <div
-              className="panel-wood"
+              className="panel-solid"
               style={{ padding: '24px 28px', maxWidth: 640, maxHeight: '85vh', overflowY: 'auto' }}
               onClick={(e) => e.stopPropagation()}
             >
@@ -567,7 +574,7 @@ export const MainMenu: React.FC = () => {
                 <h2 className="font-display" style={{ color: 'var(--gold-bright)', fontSize: '1.25rem' }}>
                   How to Play Witcher 3 Gwent
                 </h2>
-                <button className="btn-gwent" style={{ padding: 6 }} onClick={() => setShowRules(false)}>
+                <button className="btn-gwent" style={{ padding: 6 }} aria-label="Close rules" onClick={() => setShowRules(false)}>
                   <X size={16} />
                 </button>
               </div>

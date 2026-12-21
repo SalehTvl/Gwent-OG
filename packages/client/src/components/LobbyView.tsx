@@ -189,7 +189,7 @@ export const LobbyView: React.FC = () => {
               placeholder="Say something..."
               maxLength={200}
             />
-            <button type="submit" className="btn-gwent" style={{ padding: '7px 10px' }}>
+            <button type="submit" className="btn-gwent" style={{ padding: '7px 10px' }} aria-label="Send chat message">
               <Send size={14} />
             </button>
           </form>

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { DEFAULT_DECKS } from '@gwent/shared';
+import { CARDS, DEFAULT_DECKS, LEADERS, validateDeck } from '@gwent/shared';
 import type {
   ChatMessage,
   ClientGameView,
@@ -25,17 +25,48 @@ const STORAGE_DECKS_KEY = 'gwent_og_decks_v1';
 const STORAGE_FACTION_KEY = 'gwent_og_active_faction_v1';
 const STORAGE_IDENTITY_KEY = 'gwent_og_identity_v1';
 
+export function sanitizeSavedDeck(faction: FactionId, raw: unknown): DeckConfig {
+  if (!raw || typeof raw !== 'object') {
+    return structuredClone(DEFAULT_DECKS[faction]);
+  }
+  const candidate = raw as Partial<DeckConfig>;
+  const leader =
+    typeof candidate.leaderId === 'string' && LEADERS[candidate.leaderId]?.faction === faction
+      ? candidate.leaderId
+      : DEFAULT_DECKS[faction].leaderId;
+
+  if (!Array.isArray(candidate.cardIds)) {
+    return structuredClone(DEFAULT_DECKS[faction]);
+  }
+
+  const cleanIds = candidate.cardIds.filter((id): id is string => {
+    if (typeof id !== 'string') return false;
+    const def = CARDS[id];
+    return Boolean(def && !def.isToken && (def.faction === 'neutral' || def.faction === faction));
+  });
+
+  if (cleanIds.length === 0) {
+    return structuredClone(DEFAULT_DECKS[faction]);
+  }
+
+  return {
+    faction,
+    leaderId: leader,
+    cardIds: cleanIds,
+  };
+}
+
 function loadSavedDecks(): Record<FactionId, DeckConfig> {
   try {
     const raw = localStorage.getItem(STORAGE_DECKS_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<Record<FactionId, DeckConfig>>;
+      const parsed = JSON.parse(raw) as Partial<Record<FactionId, unknown>>;
       return {
-        northern_realms: parsed.northern_realms ?? DEFAULT_DECKS.northern_realms,
-        nilfgaard: parsed.nilfgaard ?? DEFAULT_DECKS.nilfgaard,
-        monsters: parsed.monsters ?? DEFAULT_DECKS.monsters,
-        scoiatael: parsed.scoiatael ?? DEFAULT_DECKS.scoiatael,
-        skellige: parsed.skellige ?? DEFAULT_DECKS.skellige,
+        northern_realms: sanitizeSavedDeck('northern_realms', parsed.northern_realms),
+        nilfgaard: sanitizeSavedDeck('nilfgaard', parsed.nilfgaard),
+        monsters: sanitizeSavedDeck('monsters', parsed.monsters),
+        scoiatael: sanitizeSavedDeck('scoiatael', parsed.scoiatael),
+        skellige: sanitizeSavedDeck('skellige', parsed.skellige),
       };
     }
   } catch {
@@ -70,6 +101,7 @@ function loadActiveFaction(): FactionId {
 interface GameStoreState {
   screen: ScreenName;
   connected: boolean;
+  supersededByTab: boolean;
   playerId: string;
   playerName: string;
   reconnectToken: string;
@@ -256,6 +288,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
   return {
     screen: 'menu',
     connected: false,
+    supersededByTab: false,
     playerId: identity.playerId ?? '',
     playerName: identity.name,
     reconnectToken: identity.reconnectToken ?? '',
@@ -288,7 +321,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       socket = ws;
 
       ws.onopen = () => {
-        set({ connected: true });
+        set({ connected: true, supersededByTab: false });
         const st = get();
         sendWs({
           type: 'HELLO',
@@ -309,18 +342,31 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         set({ connected: false });
         if (pingTimer) {
           window.clearInterval(pingTimer);
           pingTimer = null;
+        }
+        // Code 4001 = Replaced by another browser tab; do NOT auto-reconnect in a kick loop
+        if (ev.code === 4001) {
+          set({ supersededByTab: true });
+          return;
         }
         if (reconnectTimer) window.clearTimeout(reconnectTimer);
         reconnectTimer = window.setTimeout(() => get().connect(), 2000);
       };
     },
 
-    setScreen: (screen) => set({ screen }),
+    setScreen: (screen) => {
+      set({ screen });
+      if (screen === 'lobby' && get().lobby) {
+        const deck = get().decks[get().activeFaction];
+        if (validateDeck(deck).valid) {
+          sendWs({ type: 'LOBBY_UPDATE_DECK', deck });
+        }
+      }
+    },
 
     setPlayerName: (name) => {
       const trimmed = name.trim().slice(0, 24) || 'Witcher';
@@ -332,7 +378,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     setActiveFaction: (faction) => {
       localStorage.setItem(STORAGE_FACTION_KEY, faction);
       set({ activeFaction: faction });
-      if (get().lobby) {
+      if (get().lobby && validateDeck(get().decks[faction]).valid) {
         sendWs({ type: 'LOBBY_UPDATE_DECK', deck: get().decks[faction] });
       }
     },
@@ -341,7 +387,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       const nextDecks = { ...get().decks, [faction]: deck };
       localStorage.setItem(STORAGE_DECKS_KEY, JSON.stringify(nextDecks));
       set({ decks: nextDecks });
-      if (get().lobby && get().activeFaction === faction) {
+      // Only sync to lobby once deck is valid so swapping cards never spams INVALID_DECK toasts
+      if (get().lobby && get().activeFaction === faction && validateDeck(deck).valid) {
         sendWs({ type: 'LOBBY_UPDATE_DECK', deck });
       }
     },
@@ -430,6 +477,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       const gv = get().gameView;
       if (gv && gv.phase !== 'game_over') {
         sendWs({ type: 'GAME_ACTION', action: { type: 'FORFEIT' } });
+      } else if (gv && gv.phase === 'game_over') {
+        sendWs({ type: 'LEAVE_MATCH' });
       }
       set({
         screen: 'menu',
