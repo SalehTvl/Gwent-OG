@@ -326,20 +326,20 @@ export const GameBoard: React.FC = () => {
           zIndex: isClickableRow ? 10 : 4,
         }}
       >
-        {/* Row Score Number (aligned directly over board.jpg silver/gold circle) */}
+        {/* Row Score Number (aligned dead-center over board.jpg silver/gold circle) */}
         <div
           style={{
             position: 'absolute',
             left: '0%',
-            top: '20%',
+            top: '5%',
             width: '5.3%',
-            height: '64%',
+            height: '62%',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             fontFamily: "'Arial Narrow', 'Inter', sans-serif",
             fontWeight: 800,
-            fontSize: 'clamp(12px, 1.65cqh * 1.4, 26px)',
+            fontSize: 'clamp(12px, 1.55cqh * 1.4, 24px)',
             color: '#111111',
             textShadow: '0 0 6px rgba(255,255,255,0.85)',
             pointerEvents: 'none',
@@ -981,10 +981,10 @@ export const GameBoard: React.FC = () => {
         <div
           style={{
             position: 'absolute',
-            top: '79.6%',
+            top: '78.2%',
             left: '30.2%',
             width: '48.6%',
-            height: '11.4%',
+            height: '12.2%',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1135,25 +1135,25 @@ export const GameBoard: React.FC = () => {
         </div>
 
         {/* High-Res Official Witcher 3 Card Preview on Right Side (Hover / Selected) */}
-        <AnimatePresence>
+        <AnimatePresence mode="wait">
           {(previewCard || previewLeader) && (
             <motion.div
               key={previewCard?.id ?? previewLeader?.id}
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }}
-              transition={{ duration: 0.14 }}
+              transition={{ duration: 0.12 }}
               style={{
                 position: 'absolute',
-                top: '21.8%',
-                left: '80.5%',
-                width: '15.8%',
+                top: '21.2%',
+                left: '81.6%',
+                width: '13.4%',
                 pointerEvents: 'none',
                 zIndex: 35,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: 6,
+                gap: 5,
               }}
             >
               <img
