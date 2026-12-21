@@ -190,6 +190,13 @@ export const GameBoard: React.FC = () => {
     if (!isMyTurn) setSelectedCardId(null);
   }, [isMyTurn]);
 
+  const currentPendingChoice = gameView?.pendingChoice ?? null;
+  useEffect(() => {
+    if (!currentPendingChoice || currentPendingChoice.type !== 'medic_revive') {
+      setMedicAgileCard(null);
+    }
+  }, [currentPendingChoice]);
+
   if (!gameView) return null;
 
   const { me, opponent, phase, weather, pendingChoice, scores } = gameView;
@@ -1509,69 +1516,93 @@ export const GameBoard: React.FC = () => {
           </div>
         )}
 
-        {/* 2. Pre-Game Mulligan Overlay (Authentic Large Witcher 3 Cards!) */}
+        {/* 2. Pre-Game Mulligan Overlay (fits both 10-card and 11-card hands cleanly at any 16:9 size) */}
         {phase === 'mulligan' && (
           <div
             style={{
               position: 'absolute',
               inset: 0,
-              background: 'rgba(6, 5, 4, 0.91)',
+              background: 'rgba(6, 5, 4, 0.92)',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              justifyContent: 'center',
-              padding: '24px 32px',
+              justifyContent: 'space-between',
+              padding: '2.4% 3%',
+              gap: '1.5%',
               zIndex: 80,
+              overflow: 'hidden',
             }}
           >
-            <h2
-              className="font-display"
-              style={{
-                color: '#f0cf7b',
-                fontSize: 'clamp(18px, 1.9cqw, 30px)',
-                marginBottom: 6,
-                textShadow: '0 2px 10px #000',
-              }}
-            >
-              {me.mulliganDone
-                ? `Waiting for ${opponent.name} to finish redrawing...`
-                : `Choose a card to redraw (${me.mulliganRemaining} remaining)`}
-            </h2>
-            <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBottom: 18 }}>
-              {me.mulliganDone
-                ? 'Your starting hand is ready.'
-                : 'Click any card to swap it back into your deck for a new draw.'}
-            </p>
+            <div style={{ textAlign: 'center', flexShrink: 0 }}>
+              <h2
+                className="font-display"
+                style={{
+                  color: '#f0cf7b',
+                  fontSize: 'clamp(16px, 1.8cqw, 28px)',
+                  marginBottom: 4,
+                  textShadow: '0 2px 10px #000',
+                }}
+              >
+                {me.mulliganDone
+                  ? `Waiting for ${opponent.name} to finish redrawing...`
+                  : `Choose a card to redraw (${me.mulliganRemaining} remaining)`}
+              </h2>
+              <p style={{ fontSize: 'clamp(11px, 0.95cqw, 14px)', color: 'var(--text-muted)' }}>
+                {me.mulliganDone
+                  ? 'Your starting hand is ready.'
+                  : 'Click any card to swap it back into your deck for a new draw.'}
+              </p>
+            </div>
 
             <div
               style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(5, minmax(0, 145px))',
-                gap: 12,
-                maxWidth: '90%',
-                marginBottom: 20,
+                flex: '1 1 auto',
+                minHeight: 0,
+                width: '100%',
+                overflowY: 'auto',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '4px 0',
               }}
             >
-              {sortedHand.map((card) => (
-                <GwentCard
-                  key={card.instanceId}
-                  card={getCardDef(card.definitionId)}
-                  variant="deck"
-                  disabled={me.mulliganDone || me.mulliganRemaining <= 0}
-                  onClick={() => sendGameAction({ type: 'MULLIGAN_CARD', cardInstanceId: card.instanceId })}
-                />
-              ))}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns:
+                    sortedHand.length > 10
+                      ? 'repeat(6, minmax(0, 9.5cqw))'
+                      : 'repeat(5, minmax(0, 10.2cqw))',
+                  gridAutoRows: 'max-content',
+                  justifyContent: 'center',
+                  gap: 'clamp(6px, 0.9cqw, 14px)',
+                  maxWidth: '94%',
+                }}
+              >
+                {sortedHand.map((card) => (
+                  <div key={card.instanceId} style={{ width: '100%' }}>
+                    <GwentCard
+                      card={getCardDef(card.definitionId)}
+                      variant="deck"
+                      disabled={me.mulliganDone || me.mulliganRemaining <= 0}
+                      onClick={() => sendGameAction({ type: 'MULLIGAN_CARD', cardInstanceId: card.instanceId })}
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
 
-            {!me.mulliganDone && (
-              <button
-                className="btn-gwent btn-gwent-primary"
-                style={{ padding: '12px 32px', fontSize: '0.92rem' }}
-                onClick={() => sendGameAction({ type: 'FINISH_MULLIGAN' })}
-              >
-                Finish Redrawing &amp; Begin Battle
-              </button>
-            )}
+            <div style={{ flexShrink: 0 }}>
+              {!me.mulliganDone && (
+                <button
+                  className="btn-gwent btn-gwent-primary"
+                  style={{ padding: '10px 28px', fontSize: 'clamp(12px, 1.05cqw, 16px)' }}
+                  onClick={() => sendGameAction({ type: 'FINISH_MULLIGAN' })}
+                >
+                  Finish Redrawing &amp; Begin Battle
+                </button>
+              )}
+            </div>
           </div>
         )}
 

@@ -516,8 +516,9 @@ function placeUnitAndResolve(
   }
 
   // Muster: summon all matching musterGroup cards from deck AND hand
-  if (def.ability === 'muster' && def.musterGroup) {
-    const group = def.musterGroup;
+  const targetMusterGroup = def.musterSummonsGroup ?? def.musterGroup;
+  if (def.ability === 'muster' && targetMusterGroup) {
+    const group = targetMusterGroup;
     const summoned: CardInstance[] = [];
 
     // Pull from deck

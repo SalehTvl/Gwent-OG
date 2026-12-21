@@ -219,7 +219,13 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       case 'LOBBY_UPDATE':
         set((s) => ({
           lobby: msg.lobby,
-          screen: msg.lobby ? 'lobby' : s.screen === 'lobby' ? 'menu' : s.screen,
+          screen: msg.lobby
+            ? s.screen === 'deck_builder'
+              ? 'deck_builder'
+              : 'lobby'
+            : s.screen === 'lobby'
+              ? 'menu'
+              : s.screen,
           chat: msg.lobby ? s.chat : [],
         }));
         break;

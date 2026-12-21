@@ -1,13 +1,23 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Check, Copy, Layers, Link as LinkIcon, Send, ShieldCheck } from 'lucide-react';
-import { FACTIONS, LEADERS } from '@gwent/shared';
+import { FACTIONS, LEADERS, validateDeck } from '@gwent/shared';
 import { useGameStore } from '../store/useGameStore';
 import { FactionCrest } from './FactionCrest';
 import { getLeaderSmSrc } from '../assets/cardAssets';
 
 export const LobbyView: React.FC = () => {
-  const { lobby, playerId, chat, setLobbyReady, leaveLobby, setScreen, sendChat, pushToast } =
-    useGameStore();
+  const {
+    lobby,
+    playerId,
+    chat,
+    activeFaction,
+    decks,
+    setLobbyReady,
+    leaveLobby,
+    setScreen,
+    sendChat,
+    pushToast,
+  } = useGameStore();
   const [chatText, setChatText] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
 
@@ -15,6 +25,7 @@ export const LobbyView: React.FC = () => {
 
   const mySlot = lobby.players.find((p) => p.id === playerId);
   const opponentSlot = lobby.players.find((p) => p.id !== playerId);
+  const deckValidation = validateDeck(decks[activeFaction]);
 
   const copyCode = () => {
     void navigator.clipboard.writeText(lobby.code);
@@ -149,6 +160,23 @@ export const LobbyView: React.FC = () => {
             ))}
           </div>
 
+          {!deckValidation.valid && (
+            <div
+              role="alert"
+              style={{
+                padding: '10px 14px',
+                borderRadius: 4,
+                background: 'rgba(127, 29, 29, 0.72)',
+                border: '1px solid #f87171',
+                color: '#fecaca',
+                fontSize: '0.84rem',
+                textAlign: 'center',
+              }}
+            >
+              Active deck is invalid: {deckValidation.errors[0]} Edit your deck before readying up.
+            </div>
+          )}
+
           <div style={{ display: 'flex', gap: 12 }}>
             <button className="btn-gwent" style={{ flex: 1 }} onClick={() => setScreen('deck_builder')}>
               <Layers size={16} /> Edit Deck / Change Faction
@@ -156,6 +184,7 @@ export const LobbyView: React.FC = () => {
             <button
               className={`btn-gwent ${mySlot?.ready ? 'btn-gwent-danger' : 'btn-gwent-primary'}`}
               style={{ flex: 1, padding: '14px 20px' }}
+              disabled={!mySlot?.ready && !deckValidation.valid}
               onClick={() => setLobbyReady(!mySlot?.ready)}
             >
               <ShieldCheck size={17} /> {mySlot?.ready ? 'Cancel Ready' : 'Ready to Duel'}

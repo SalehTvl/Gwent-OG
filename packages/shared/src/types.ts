@@ -65,6 +65,8 @@ export interface CardDefinition {
   weather?: WeatherEffect;
   bondGroup?: string;
   musterGroup?: string;
+  /** Optional: summons cards belonging to this musterGroup without itself being summoned by that group (e.g. Gaunter O'Dimm -> Darkness) */
+  musterSummonsGroup?: string;
   /** For berserker / avenger transformations */
   transformsInto?: string;
   /** Maximum copies allowed in a deck (matches Witcher 3 collection) */

@@ -254,18 +254,18 @@ export const DeckBuilder: React.FC = () => {
           </div>
         </div>
 
-        {/* Center: Official Leader Portrait & Deck Statistics */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, overflowY: 'auto', padding: '4px 2px' }}>
-          <div className="font-display" style={{ fontSize: '0.86rem', color: 'var(--gold-mid)', letterSpacing: '0.12em' }}>
+        {/* Center: Official Leader Portrait & Deck Statistics (compact so all stats + alert stay above fold at 1024x600) */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, overflowY: 'auto', padding: '2px' }}>
+          <div className="font-display" style={{ fontSize: '0.78rem', color: 'var(--gold-mid)', letterSpacing: '0.12em' }}>
             LEADER
           </div>
 
           <div
             onClick={() => setShowLeaderModal(true)}
             style={{
-              width: 156,
+              width: 'clamp(92px, 14vh, 142px)',
               aspectRatio: '410 / 775',
-              borderRadius: 10,
+              borderRadius: 9,
               overflow: 'hidden',
               cursor: 'pointer',
               border: '1px solid rgba(218, 165, 32, 0.5)',
@@ -283,14 +283,14 @@ export const DeckBuilder: React.FC = () => {
 
           <button
             className="btn-gwent"
-            style={{ width: '100%', padding: '7px 10px', fontSize: '0.72rem' }}
+            style={{ width: '100%', padding: '6px 10px', fontSize: '0.7rem' }}
             onClick={() => setShowLeaderModal(true)}
           >
             Change Leader ({factionLeaders.length})
           </button>
 
           {/* Official Witcher 3 Deck Stats */}
-          <div className="panel-wood" style={{ width: '100%', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="panel-wood" style={{ width: '100%', padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: 'var(--text-muted)' }}>
                 <img src="/img/icons/deck_stats_count.png" alt="" style={{ width: 18, height: 18 }} />

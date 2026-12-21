@@ -8,6 +8,7 @@ import { sanitizeSavedDeck, useGameStore } from './store/useGameStore';
 import { MainMenu } from './components/MainMenu';
 import { DeckBuilder } from './components/DeckBuilder';
 import { GameBoard } from './components/GameBoard';
+import { LobbyView } from './components/LobbyView';
 
 // Mock WebSocket so components can render cleanly in jsdom
 class MockWebSocket {
@@ -123,5 +124,39 @@ describe('GameBoard Component', () => {
 
     expect(screen.getByText(/Choose a card to redraw/)).toBeTruthy();
     expect(screen.getByText('Finish Redrawing & Begin Battle')).toBeTruthy();
+  });
+});
+
+describe('LobbyView Component', () => {
+  it('disables Ready to Duel and shows warning when local deck is invalid (R2-3)', () => {
+    useGameStore.setState({
+      screen: 'lobby',
+      lobby: {
+        code: 'ABC123',
+        hostId: 'GWNT-TEST',
+        players: [
+          {
+            id: 'GWNT-TEST',
+            name: 'Geralt',
+            faction: 'northern_realms',
+            leaderId: 'foltest_siege_master',
+            ready: false,
+            isHost: true,
+          },
+        ],
+      },
+      decks: {
+        ...structuredClone(DEFAULT_DECKS),
+        northern_realms: {
+          faction: 'northern_realms',
+          leaderId: 'foltest_siege_master',
+          cardIds: ['nr_ves'], // invalid (< 22 units)
+        },
+      },
+    });
+    render(<LobbyView />);
+    expect(screen.getByRole('alert').textContent).toContain('Active deck is invalid');
+    const readyBtn = screen.getByText('Ready to Duel').closest('button');
+    expect(readyBtn?.disabled).toBe(true);
   });
 });

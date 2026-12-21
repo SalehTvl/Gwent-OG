@@ -621,6 +621,18 @@ describe('Round Transitions, Faction Perks & Leader Abilities', () => {
     expect(getClientGameView(s3, 'p2').lastSfx).toBe('game_win');
     expect(getClientGameView(s3, 'p1').lastSfx).toBe('game_lose');
     expect(s3.roundHistory.length).toBe(1);
+
+    // R2-6: Gaunter O'Dimm musters Darkness, but Darkness does NOT muster base Gaunter O'Dimm
+    let s4 = createPlayingGame('northern_realms', 'nilfgaard');
+    const darkness1 = giveCard(s4, 'p1', 'neutral_gaunter_darkness');
+    s4.players.p1!.deck.push(
+      { instanceId: 'dk_2', definitionId: 'neutral_gaunter_darkness' },
+      { instanceId: 'base_g', definitionId: 'neutral_gaunter' },
+    );
+    s4 = applyAction(s4, 'p1', { type: 'PLAY_CARD', cardInstanceId: darkness1 });
+    expect(s4.players.p1!.board.ranged.units.length).toBe(2);
+    expect(s4.players.p1!.board.siege.units.length).toBe(0);
+    expect(s4.players.p1!.deck.some((c) => c.instanceId === 'base_g')).toBe(true);
   });
 });
 
